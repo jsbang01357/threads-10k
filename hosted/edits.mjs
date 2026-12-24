@@ -1,0 +1,135 @@
+/** 화면에서 들어온 변경을 저장한다. 바뀐 표의 이름을 돌려주면 화면이 그 표만 다시 읽는다. */
+import { Bad } from './auth.mjs';
+import { KINDS, dayOf } from '../web/analytics.mjs';
+import { planOf } from './data.mjs';
+
+const text = (v, limit = 5000) => String(v ?? '').trim().slice(0, limit) || null;
+function required(v, limit) {
+  const t = text(v, limit);
+  if (!t) throw new Bad('빈칸을 채워 주세요.');
+  return t;
+}
+function number(v) {
+  const t = String(v ?? '').replaceAll(',', '').trim();
+  if (!t) return null;
+  if (!/^\d{1,12}$/.test(t)) throw new Bad('0 이상의 숫자를 입력해 주세요.');
+  return +t;
+}
+function choice(v, options) {
+  const t = text(v);
+  if (t && !options.includes(t)) throw new Bad('선택할 수 없는 값입니다.');
+  return t;
+}
+function date(v) {
+  const t = text(v);
+  if (t && (!/^\d{4}-\d\d-\d\d$/.test(t) || Number.isNaN(Date.parse(t)))) throw new Bad('날짜를 확인해 주세요.');
+  return t;
+}
+function user(v) {
+  const t = required(v).replace(/^@/, '');
+  if (!/^[\w.]{1,60}$/.test(t)) throw new Bad('계정 이름을 확인해 주세요.');
+  return t;
+}
+function link(v) {
+  const t = required(v, 2000);
+  if (!/^https?:\/\/\S+$/.test(t)) throw new Bad('http로 시작하는 주소를 입력해 주세요.');
+  return t;
+}
+/** 쉼표나 줄로 나눈 말 목록 */
+const words = (v, most = 30) => [...new Set((Array.isArray(v) ? v : String(v ?? '').split(/[,\n]/)).map(x => String(x).trim().slice(0, 40)).filter(Boolean))].slice(0, most);
+/** 한 줄에 하나씩, 날짜 뒤에 값을 적은 목록 */
+const dated = (v, read) => String(v ?? '').split('\n').map(x => x.trim()).filter(Boolean).slice(0, 60).map(x => {
+  const [, day, rest] = /^(\S+)\s+(.+)$/.exec(x) || [];
+  if (!rest) throw new Bad(`"${x.slice(0, 40)}" 줄을 확인해 주세요. 날짜와 내용을 띄어 적습니다.`);
+  return [date(day), read(rest)];
+}).sort((a, b) => a[0] < b[0] ? -1 : 1);
+/** 설정에서 고칠 수 있는 것. 보낸 것만 바꾼다. */
+const PLAN = {
+  goal_followers: v => { const n = number(v); if (!(n >= 100)) throw new Bad('목표 팔로워는 100명부터 정할 수 있습니다.'); return n; },
+  goal_date: date, goal_views_30d: number,
+  milestones: v => dated(v, number), events: v => dated(v, t => t.slice(0, 60)),
+  interests: v => words(v), mute: v => words(v, 100), identity: v => words(v, 60),
+  topics: v => { const t = words(v, 40); if (!t.length) throw new Bad('소재를 하나 이상 적어 주세요.'); return t; },
+};
+
+/** 메모 앞에 적힌 '16시'만 바꾼다 */
+const timed = (reason, hour) => [hour != null && hour + '시', (reason || '').replace(/^\d+시( · )?/, '')].filter(Boolean).join(' · ') || null;
+
+export async function act(db, name, d, now) {
+  const run = async (sql, ...args) => {
+    const { meta } = await db.prepare(sql).bind(...args).run();
+    if (sql.startsWith('UPDATE') && !meta.changes) throw new Bad('저장할 대상을 찾지 못했습니다. 새로고침해 주세요.', 404);
+  };
+  const setting = async () => JSON.parse(await db.prepare("SELECT value FROM settings WHERE key='plan'").first('value') ?? '{}');
+  const topic = async () => { const t = text(d.topic); return t && choice(t, [...planOf(await setting()).topics, d.id && await db.prepare(`SELECT topic FROM ${name === 'post' ? 'posts' : 'ideas'} WHERE id=?`).bind(d.id).first('topic')]); };
+  switch (name) {
+    case 'plan': {
+      const plan = await setting();
+      for (const [k, read] of Object.entries(PLAN)) if (k in d) plan[k] = read(d[k]);
+      await run("INSERT OR REPLACE INTO settings(key,value) VALUES('plan',?)", JSON.stringify(plan));
+      return null;  // 화면이 자료를 통째로 다시 읽는다
+    }
+    case 'daily': {
+      const followers = number(d.followers), views = number(d.views_30d);
+      if (followers == null && views == null) throw new Bad('팔로워 수나 30일 조회수를 입력해 주세요.');
+      await run(`INSERT INTO daily(date,followers,views_30d) VALUES(?,?,?) ON CONFLICT(date) DO UPDATE SET
+        followers=COALESCE(excluded.followers,followers), views_30d=COALESCE(excluded.views_30d,views_30d)`, date(d.date) || dayOf(now), followers, views);
+      return ['daily'];
+    }
+    case 'post':
+      await run('UPDATE posts SET kind=?, topic=?, brand_fit=? WHERE id=?', choice(d.kind, KINDS), await topic(), number(d.brand_fit), required(d.id));
+      return ['posts'];
+    case 'insight':  // 앱의 글 통계에만 있는 숫자
+      await run('UPDATE posts SET visits=?, follows=? WHERE id=?', number(d.visits), number(d.follows), required(d.id));
+      return ['posts'];
+    case 'idea': {
+      const title = required(d.title, 200), body = text(d.body) || '', kind = await topic(), due = date(d.due), hour = number(d.hour);
+      if (hour > 23) throw new Bad('올릴 시각을 확인해 주세요.');
+      if (!d.id) {
+        await run('INSERT INTO ideas(title,body,topic,due,reason,source,created) VALUES(?,?,?,?,?,?,?)', title, body, kind, due, timed(text(d.reason, 500), hour), text(d.source, 40) || '직접', now);
+        return ['ideas'];
+      }
+      const id = number(d.id), status = choice(d.status, ['대기', '사용함', '보류']) || '대기';
+      const reason = await db.prepare('SELECT reason FROM ideas WHERE id=?').bind(id).first('reason');
+      await run(`UPDATE ideas SET title=?, body=?, topic=?, due=?, status=?, reason=?, post_id=CASE ?5 WHEN '사용함' THEN post_id END WHERE id=?`,
+        title, body, kind, due, status, 'hour' in d ? timed(reason, hour) : reason ?? null, id);
+      return ['ideas'];
+    }
+    case 'skip':  // 답하지 않고 넘긴 댓글
+      await run('UPDATE replies SET skip=? WHERE id=?', d.undo ? 0 : 1, required(d.id));
+      return ['replies'];
+    case 'contact':
+      await run('INSERT INTO contacts(username,category,note) VALUES(?,?,?) ON CONFLICT(username) DO UPDATE SET category=excluded.category, note=excluded.note', user(d.username), choice(d.category, Object.keys(planOf(await setting()).categories)), text(d.note, 500));
+      return ['contacts'];
+    case 'scrap':
+      await run('INSERT OR IGNORE INTO scraps(url,author,text,lang,why,created) VALUES(?,?,?,?,?,?)', link(d.url), text(d.author, 100), text(d.text), choice(d.lang, ['한국어', '영어', '일본어']), text(d.why, 500), now);
+      return ['scraps'];
+    case 'scrap-delete':
+      await run('DELETE FROM scraps WHERE id=?', number(d.id));
+      return ['scraps'];
+    case 'experiment':
+      if (d.id) await run('UPDATE experiments SET status=?, conclusion=? WHERE id=?', choice(d.status, ['대기', '진행', '완료']) || '진행', text(d.conclusion), number(d.id));
+      else await run('INSERT INTO experiments(name,hypothesis,arm_a,arm_b,metric,created) VALUES(?,?,?,?,?,?)', required(d.name, 100), text(d.hypothesis, 500), required(d.arm_a, 100), required(d.arm_b, 100), choice(d.metric, ['조회수', '댓글률']) || '조회수', now);
+      return ['experiments'];
+    case 'assign': {
+      const id = number(d.experiment_id), post = required(d.post_id), arm = choice(d.arm, ['A', 'B']);
+      await run('DELETE FROM experiment_posts WHERE experiment_id=? AND post_id=?', id, post);
+      if (arm) await run('INSERT INTO experiment_posts(experiment_id,post_id,arm) VALUES(?,?,?)', id, post, arm);
+      return ['experiment_posts'];
+    }
+    case 'watch':
+      await run('INSERT INTO watch(username,note,created) VALUES(?,?,?) ON CONFLICT(username) DO UPDATE SET note=excluded.note', user(d.username), text(d.note, 500), now);
+      return ['watch'];
+    case 'watch-delete':
+      await run('DELETE FROM watch WHERE username=?', user(d.username));
+      return ['watch', 'watch_stats'];
+    case 'keyword':
+      await run('INSERT OR IGNORE INTO keywords(q) VALUES(?)', required(d.q, 80));
+      return ['keywords'];
+    case 'keyword-delete':
+      await run('DELETE FROM keywords WHERE q=?', required(d.q, 80));
+      return ['keywords'];
+    default:
+      throw new Bad('알 수 없는 요청입니다.', 404);
+  }
+}

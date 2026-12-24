@@ -1,0 +1,720 @@
+'use strict';
+// 외부에서 온 글이 섞이므로 화면에는 textContent로만 넣는다.
+const $ = (s, r = document) => r.querySelector(s);
+const SVG = 'http://www.w3.org/2000/svg';
+function put(el, attrs, kids) {
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'value') el.value = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c);
+  return el;
+}
+const h = (tag, attrs, ...kids) => {
+  const el = document.createElement(tag);
+  const { value, ...rest } = attrs || {};
+  put(el, rest, kids);
+  if (value != null) el.value = value;
+  return el;
+};
+const s = (tag, attrs, ...kids) => put(document.createElementNS(SVG, tag), attrs, kids);
+const n = v => v == null ? '없음' : Number(v).toLocaleString('ko-KR');
+const short = v => v >= 10000 ? (v / 10000).toLocaleString('ko-KR', { maximumFractionDigits: 1 }) + '만' : n(v);
+const pct = v => v == null ? '없음' : v + '%';
+const plus = v => (v > 0 ? '+' : '') + n(v);
+const clock = () => Math.floor(Date.now() / 1000);
+const when = ts => new Date(ts * 1000).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' });
+const ago = ts => {
+  const m = Math.floor((clock() - ts) / 60);
+  return m < 1 ? '방금' : m < 60 ? `${m}분 전` : m < 1440 ? `${Math.floor(m / 60)}시간 전` : m < 10080 ? `${Math.floor(m / 1440)}일 전` : md(A.dayOf(ts));
+};
+const md = d => { const [, m, day] = d.split('-'); return `${+m}/${+day}`; };
+const line = (t, k = 80) => { t = (t || '').replace(/\s+/g, ' ').trim(); const cut = [...t]; return cut.length > k ? cut.slice(0, k).join('') + '…' : t || '(글 없음)'; };
+const safe = u => /^https?:\/\//.test(u || '') ? u : null;
+const ext = (url, label, cls) => safe(url) ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', class: cls }, label) : null;
+
+/* ---------- 자료 ---------- */
+
+// A와 C는 계산 모듈, D는 받은 표, S는 화면에 쓸 값
+let A, C, D = { replies: [] }, S, loaded = 0;
+let postSort = 'ts', postCount = 20, memo = '', pace;
+const rebuild = () => { S = C.guide(A.build(D, clock())); };
+
+async function api(path, body) {
+  let r, d;
+  try {
+    r = await fetch('/api/' + path, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    d = await r.json();
+  } catch { throw Error(r ? '서버가 답하지 못했습니다. 조금 뒤에 다시 시도해 주세요.' : '연결하지 못했습니다. 인터넷 연결을 확인해 주세요.'); }
+  if (r.status === 401) location.replace('/login');
+  if (!r.ok) throw Error(d.error || '요청에 실패했습니다.');
+  return d;
+}
+function absorb({ tables, ...head }) {
+  Object.assign(D, head);
+  for (const [name, table] of Object.entries(tables)) {
+    const rows = A.unpack(table);
+    // 댓글은 최근 것만 오므로 이미 받은 것 위에 얹는다
+    D[name] = name === 'replies' ? [...new Map([...D.replies, ...rows].map(x => [x.id, x])).values()] : rows;
+  }
+}
+async function load() {
+  absorb(await api('data'));
+  rebuild();
+  loaded = clock();
+}
+/** 화면이 쓰는 모든 요청. 관계망은 서버를 거치지 않고 받아 둔 기록으로 계산한다. */
+async function call(path, body) {
+  const [name, q] = path.split('?'), v = new URLSearchParams(q);
+  if (name === 'network' || name === 'conversation') {
+    if (D.parts) {
+      const parts = await Promise.all(Array.from({ length: D.parts }, (_, k) => api('replies?part=' + k)));
+      parts.forEach(absorb);
+      D.parts = 0;
+      rebuild();
+    }
+    return name === 'network' ? A.network(D, clock(), +v.get('days') || null) : A.conversation(D, v.get('username'));
+  }
+  const d = await api(path, body);
+  if (d.reload) await load();
+  else if (d.tables) { absorb(d); rebuild(); }
+  else return d;
+  return { state: S };
+}
+
+function toast(msg) {
+  const t = h('div', { class: 'j-toast' }, msg);
+  $('#toasts').append(t);
+  setTimeout(() => t.remove(), 5000);
+}
+async function busy(btn, f) {
+  if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
+  try { await f(); return true; } catch (e) { toast(e.message); return false; }
+  finally { if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); } }
+}
+const send = (path, body, msg, btn) => busy(btn, async () => {
+  await call(path, body);
+  render();
+  if (msg) toast(msg);
+});
+/** 쓰던 글이나 열어 둔 창이 있으면 화면을 다시 그리지 않는다 */
+const writing = () => $('#dialog').open || [...document.querySelectorAll('#main input, #main textarea')].some(x => !['search', 'range'].includes(x.type) && x.value !== x.defaultValue && x.value !== memo);
+/** 앱을 열거나 다시 돌아오면 새 숫자를 받는다 */
+async function freshen() {
+  try {
+    if (clock() - loaded > 90) { await load(); if (!writing()) render(); }
+    if (D.web && D.token && !D.sync?.problem?.expired && clock() - (D.sync?.tried ?? 0) > 300) { await call('sync', {}); if (!writing()) render(); }
+  } catch { /* 다음에 열 때 다시 받는다 */ }
+}
+
+/* ---------- 화면 조각 ---------- */
+
+function tip(e, title, ...rows) {
+  const t = $('#tip');
+  t.replaceChildren(h('b', {}, title), ...rows.filter(Boolean).map(r => h('div', {}, r)));
+  t.hidden = false;
+  const box = e.target.getBoundingClientRect();
+  const x = e.clientX ?? box.right, y = e.clientY ?? box.top;
+  t.style.left = Math.max(8, Math.min(x + 14, innerWidth - t.offsetWidth - 8)) + 'px';
+  t.style.top = Math.max(8, Math.min(y + 14, innerHeight - t.offsetHeight - 8)) + 'px';
+}
+const untip = () => { $('#tip').hidden = true; };
+
+const panel = (title, note, ...kids) => h('section', { class: 'j-panel' },
+  title && h('div', { class: 'j-panel__head' }, h('h2', {}, title), note && h('span', { class: 'muted' }, note)), kids);
+const empty = t => h('p', { class: 'muted' }, t);
+const badge = (text, kind) => h('span', { class: 'j-badge' + (kind ? ' j-badge--' + kind : '') }, text);
+const button = (label, kind, onclick, attrs) => h('button', { type: 'button', class: 'j-btn j-btn--sm' + (kind && ' j-btn--' + kind), onclick, ...attrs }, label);
+const callout = (kind, title, ...text) => h('div', { class: 'j-callout' + (kind ? ' j-callout--' + kind : '') }, h('p', { class: 'j-callout__title' }, title), h('p', {}, text));
+const fold = (key, title, ...kids) => h('details', { 'data-key': key }, h('summary', {}, title), kids);
+/** 앞의 몇 개만 펼쳐 두고 나머지는 접는다 */
+const some = (key, items, k, draw, cls = 'list') => [h('ul', { class: cls }, items.slice(0, k).map(draw)), items.length > k && fold(key, `나머지 ${items.length - k}개`, h('ul', { class: cls }, items.slice(k).map(draw)))];
+const metric = (label, value, note) => h('div', { class: 'j-metric' }, h('dt', {}, label), h('dd', {}, value), note && h('dd', { class: 'j-metric__note', style: 'font-size:.8125rem;font-weight:400;letter-spacing:0' }, note));
+const table = (heads, rows, caption) => h('div', { class: 'j-table-wrap', tabindex: 0, role: 'region', 'aria-label': caption },
+  h('table', { class: 'j-table' }, h('caption', { class: 'j-sr-only' }, caption),
+    h('thead', {}, h('tr', {}, heads.map(([t, num, cls]) => h('th', { scope: 'col', class: [num && 'j-num', cls].filter(Boolean).join(' ') || null }, t)))),
+    h('tbody', {}, rows)));
+function field(label, name, opt = {}) {
+  const id = 'f-' + name + '-' + Math.random().toString(36).slice(2, 7);
+  const { options, area, hint, ...rest } = opt;
+  const input = options ? select(options, opt.value, { id, name }) : h(area ? 'textarea' : 'input', { class: area ? 'j-textarea' : 'j-input', id, name, ...rest });
+  if (!options && opt.value != null) input.defaultValue = opt.value;
+  return h('div', { class: 'j-field' }, h('label', { class: 'j-field__label', for: id }, label), input, hint && h('p', { class: 'j-field__hint' }, hint));
+}
+function select(options, value, attrs, blank = '선택 안 함') {
+  const el = h('select', { class: 'j-select', ...attrs }, blank && h('option', { value: '' }, blank), options.map(o => {
+    const [v, t] = Array.isArray(o) ? o : [o, o];
+    return h('option', { value: v }, t);
+  }));
+  el.value = value ?? '';
+  return el;
+}
+const form = (label, onsave, ...kids) => h('form', {
+  class: 'j-form', onsubmit: e => {
+    e.preventDefault();
+    onsave(Object.fromEntries(new FormData(e.target)), e.submitter);
+  }
+}, kids, h('div', { class: 'j-actions' }, h('button', { class: 'j-btn' }, label)));
+const count = (label, name, value) => field(label, name, { inputmode: 'numeric', autocomplete: 'off', value });
+function dialog(title, ...kids) {
+  const d = $('#dialog');
+  d.replaceChildren(h('div', { class: 'j-dialog__head' }, h('h2', { id: 'dialog-title' }, title), button('닫기', 'ghost', () => d.close())), h('div', { class: 'j-dialog__body stack' }, kids));
+  if (!d.open) d.showModal();
+  d.scrollTop = 0;
+  return d;
+}
+const page = (title, note, action, ...kids) => [h('div', { class: 'head' }, h('div', {}, h('h1', {}, title), note && h('p', {}, note)), action), h('div', { class: 'stack' }, kids)];
+const copy = (text, kind = 'secondary') => button('복사', kind, () => navigator.clipboard.writeText(text).then(() => toast('복사했습니다.'), () => toast('복사하지 못했습니다.')));
+
+/* ---------- 그래프 ---------- */
+
+/** 자리가 정해지면 그 너비에 맞춰 그린다. 휴대폰에서도 글자 크기가 그대로다. */
+function chart(draw) {
+  const box = h('div', { class: 'chart' });
+  new ResizeObserver(([e]) => {
+    const w = Math.round(e.contentRect.width);
+    if (w && w !== box.w) { box.w = w; box.replaceChildren(draw(w)); }
+  }).observe(box);
+  return box;
+}
+const day = d => Date.parse(d + 'T00:00:00Z') / 864e5;
+const legend = (...items) => h('div', { class: 'key' }, items.map(([name, colour, kind]) => h('span', { style: `--c:${colour}` }, h('i', { class: kind }), name)));
+const POST = 'var(--s1)', REPLY = 'var(--s2)';
+
+function followerChart(o) {
+  const real = o.series, goal = o.goal_series, last = real.at(-1);
+  if (!real.length) return empty('팔로워 기록이 쌓이면 그립니다.');
+  const goalAt = d => { const i = goal.findIndex(g => g.date >= d); if (i <= 0) return i ? goal.at(-1).followers : goal[0].followers; const a = goal[i - 1], b = goal[i]; return Math.round(a.followers + (b.followers - a.followers) * (day(d) - day(a.date)) / (day(b.date) - day(a.date))); };
+  const draw = W => {
+    const H = Math.min(270, 150 + W * .2), L = 44, R = 58, T = 16, B = 28;
+    const xs = [...real, ...goal].map(d => day(d.date)), x0 = Math.min(...xs), x1 = Math.max(...xs);
+    const most = Math.max(...[...real, ...goal].map(d => d.followers)), top = most > 2000 ? Math.ceil(most / 2000) * 2000 : nice(Math.max(10, most));
+    const X = d => L + (day(d) - x0) / Math.max(1, x1 - x0) * (W - L - R), Y = v => T + (1 - v / top) * (H - T - B);
+    const path = a => a.map((d, i) => (i ? 'L' : 'M') + X(d.date) + ' ' + Y(d.followers)).join('');
+    const cross = s('line', { class: 'axis', y1: T, y2: H - B, visibility: 'hidden' }), dates = [];
+    // 겹치지 않는 날짜만 뒤에서부터 적는다
+    for (const d of [...goal.map(g => g.date).reverse(), ...real.slice(0, 1).map(r => r.date)]) if (!dates.length || X(dates.at(-1)) - X(d) > 36) dates.push(d);
+    const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `팔로워 추이와 목표선. 최근 ${last ? n(last.followers) : '기록 없음'}` },
+      [0, 1, 2, 3, 4].map(i => top * i / 4).map(v => [s('line', { class: 'grid', x1: L, x2: W - R, y1: Y(v), y2: Y(v) }), s('text', { x: L - 8, y: Y(v) + 4, 'text-anchor': 'end' }, short(v))]),
+      dates.map(d => s('text', { x: X(d), y: H - 8, 'text-anchor': 'middle' }, md(d))),
+      s('path', { d: path(goal), fill: 'none', stroke: 'var(--jds-text-muted)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' }),
+      goal.length > 0 && s('text', { x: X(goal.at(-1).date) + 6, y: Y(goal.at(-1).followers) + 4 }, '목표 ' + short(goal.at(-1).followers)),
+      real.length > 1 && s('path', { d: path(real), fill: 'none', stroke: POST, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }),
+      cross,
+      last && [s('circle', { cx: X(last.date), cy: Y(last.followers), r: 5, fill: POST, stroke: 'var(--jds-surface)', 'stroke-width': 2 }),
+        s('text', { class: 'strong', x: X(last.date), y: Y(last.followers) - 12, 'text-anchor': 'middle' }, n(last.followers))]);
+    svg.addEventListener('pointermove', e => {
+      const b = svg.getBoundingClientRect(), px = (e.clientX - b.left) / b.width * W;
+      const near = [...real, ...goal].reduce((a, d) => Math.abs(X(d.date) - px) < Math.abs(X(a.date) - px) ? d : a);
+      cross.setAttribute('x1', X(near.date)); cross.setAttribute('x2', X(near.date)); cross.setAttribute('visibility', 'visible');
+      const r = real.find(d => d.date === near.date);
+      tip(e, md(near.date), r && `실제 ${n(r.followers)}명`, goal.length > 0 && near.date >= goal[0].date && `목표 ${n(goalAt(near.date))}명`);
+    });
+    svg.addEventListener('pointerleave', () => { cross.setAttribute('visibility', 'hidden'); untip(); });
+    return svg;
+  };
+  return h('div', { class: 'stack' }, goal.length > 0 && legend(['실제', POST], ['목표', 'var(--jds-text-muted)', 'dash']), chart(draw),
+    real.length > 0 && fold('followers', '표로 보기', table([['날짜'], ['팔로워', 1]], [...real].reverse().map(d => h('tr', {}, h('td', {}, d.date), h('td', { class: 'j-num' }, n(d.followers)))), '날짜별 팔로워')));
+}
+
+const nice = v => { const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 3, 4, 5, 6, 8, 10].map(k => k * p).find(k => k >= v); };
+function viewChart(all) {
+  if (!all.length) return empty('수집을 시작하면 날짜별 조회수가 쌓입니다.');
+  const draw = W => {
+    const data = all.slice(W < 560 ? -30 : -90), H = 210, L = 44, T = 20, B = 28, most = Math.max(...data.map(d => d.views)), max = nice(Math.max(10, most));
+    const step = (W - L) / data.length, bw = Math.min(24, step - 2), Y = v => T + (1 - v / max) * (H - T - B), peak = data.findIndex(d => d.views === most);
+    // 위 끝만 둥근 막대
+    const bar = (x, y0, y1, colour, round, faint) => {
+      const r = round ? Math.min(4, y0 - y1, bw / 2) : 0;
+      return y0 - y1 > .3 && s('path', { fill: colour, opacity: faint && .45, d: `M${x} ${y0}V${y1 + r}Q${x} ${y1} ${x + r} ${y1}H${x + bw - r}Q${x + bw} ${y1} ${x + bw} ${y1 + r}V${y0}Z` });
+    };
+    return s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': `최근 ${data.length}일의 하루 조회수` },
+      [max / 2, max].map(v => [s('line', { class: 'grid', x1: L, x2: W, y1: Y(v), y2: Y(v) }), s('text', { x: L - 8, y: Y(v) + 4, 'text-anchor': 'end' }, short(Math.round(v)))]),
+      s('line', { class: 'axis', x1: L, x2: W, y1: H - B, y2: H - B }),
+      data.map((d, i) => {
+        const x = L + i * step + (step - bw) / 2, base = H - B, mid = Y(d.posts), other = d.views - d.posts, faint = d.est || d.open;
+        const show = e => tip(e, md(d.date) + ' ' + n(d.views) + '회', `글 ${n(d.posts)}`, d.est ? '답글은 재지 않은 날' : `답글 ${n(other)}`, d.open && '아직 세는 중인 날');
+        return s('g', { onpointermove: show, onpointerleave: untip },
+          s('rect', { x: L + i * step, y: T, width: step, height: H - T - B, fill: 'transparent' }),
+          bar(x, base, mid, POST, other <= 0, faint),
+          other > 0 && bar(x, d.posts && base - mid > 2 ? mid - 2 : base, Math.min(Y(d.views), (d.posts && base - mid > 2 ? mid - 2 : base)), REPLY, true, faint),
+          i === peak && s('text', { class: 'strong', x: Math.min(W - 16, Math.max(L + 16, x + bw / 2)), y: Y(d.views) - 6, 'text-anchor': 'middle' }, short(d.views)),
+          (data.length - 1 - i) % Math.ceil(data.length / (W / 90)) === 0 && s('text', { x: x + bw / 2, y: H - 8, 'text-anchor': i === data.length - 1 ? 'end' : 'middle' }, md(d.date)));
+      }));
+  };
+  return h('div', { class: 'stack' }, legend(['글', POST, 'dot'], ['답글', REPLY, 'dot']), chart(draw),
+    h('p', { class: 'muted' }, '쓰레드 통계의 하루는 한국 시각 오후 5시쯤 바뀝니다. 흐린 막대는 아직 세는 중이거나 글 조회수만 아는 날입니다.'),
+    fold('views', '표로 보기', table([['날짜'], ['전체', 1], ['글', 1], ['답글', 1]], [...all].reverse().map(d => h('tr', {}, h('td', {}, d.date), [n(d.views), n(d.posts), d.est ? '모름' : n(d.views - d.posts)].map(v => h('td', { class: 'j-num' }, v)))), '날짜별 조회수')));
+}
+
+/** 가로 막대 비교. 표본이 적은 줄은 흐리게 그린다. */
+function bars(rows, few) {
+  const max = Math.max(1, ...rows.map(r => r.size));
+  return h('div', { class: 'bars' }, rows.map(r => [h('span', {}, `${r.name} (${n(r.n)})`), h('div', {}, h('div', { class: 'bar' + (r.n < few ? ' few' : ''), style: `width:${r.size / max * 100}%` })), h('span', { class: 'num' }, r.text)]));
+}
+/** 둘로 나뉜 몫 */
+const share = (label, a, b, unit) => h('div', { class: 'share' }, h('p', { class: 'row between' }, h('strong', {}, label), h('span', { class: 'muted' }, `글 ${n(a)}${unit} · 답글 ${n(b)}${unit}`)),
+  a + b > 0 && h('div', { class: 'split', role: 'img', 'aria-label': `글 ${Math.round(100 * a / (a + b))}%, 답글 ${Math.round(100 * b / (a + b))}%` }, a > 0 && h('i', { style: `flex:${a};background:${POST}` }), b > 0 && h('i', { style: `flex:${b};background:${REPLY}` })));
+
+/* ---------- 글감 ---------- */
+
+const BLANK = /\[[^\]\n]*\]/g;
+const hourOf = i => { const k = A.slot(i); return Number.isFinite(k) ? k + '시' : null; };
+const label = i => [i.due && i.due !== S.overview.today && md(i.due), hourOf(i), i.title].filter(Boolean).join(' ');
+const memoOf = i => (i.reason || '').replace(/^\d+시( · |$)/, '');
+/** 쓰레드 글쓰기 창을 글이 채워진 채로 연다. 올리는 단추는 직접 누른다. */
+const compose = i => {
+  const tag = /주제 태그 (.+?)( · |$)/.exec(i.reason || '')?.[1];
+  return 'https://www.threads.com/intent/post?text=' + encodeURIComponent(i.body) + (tag && !/[.&\n]/.test(tag) ? '&tag=' + encodeURIComponent(tag) : '');
+};
+const keep = (title, body, source, reason) => S.ideas.some(i => i.body === body) ? badge('글감에 담음')
+  : button('글감으로', 'secondary', e => send('idea', { title: line(title, 30), body, source, reason }, '글감에 담았습니다.', e.currentTarget));
+
+function draft(i) {
+  const blanks = i.body.match(BLANK), future = i.due > S.overview.today;
+  return [memoOf(i) && h('p', { class: 'muted' }, memoOf(i)),
+    i.body ? h('p', { class: 'pre draft' }, i.body) : empty('본문이 비어 있습니다. 고치기에서 적어 주세요.'),
+    blanks && callout('warn', '대괄호 안을 확인하고 올려 주세요', blanks.join(' ')),
+    i.body && checkup(i),
+    h('div', { class: 'j-actions' },
+      i.body && ext(compose(i), future ? '쓰레드에서 예약하기' : '쓰레드에서 올리기', 'j-btn j-btn--sm'), i.body && copy(i.body),
+      button(future ? '예약했음' : '올렸음', 'secondary', e => send('idea', { ...i, status: '사용함', due: future ? i.due : S.overview.today }, future ? '예약한 글로 옮겼습니다.' : '올린 글로 옮겼습니다.', e.currentTarget)),
+      button('고치기', 'ghost', () => editIdea(i)))];
+}
+const KIND = { danger: ['고칠 것', 'danger'], warn: ['볼 것', 'warn'], info: ['참고', null], ok: ['좋음', 'ok'] };
+/** 초안을 내 옛 글과 견준 결과. 같은 글감에서 나온 글과는 견주지 않는다. */
+const checked = (text, id) => {
+  const found = C.check({ ...S, posts: S.posts.filter(p => p.id !== id) }, text);
+  return h('ul', { class: 'list tight' }, found.map(c => h('li', {}, h('p', { class: 'row' }, badge(...KIND[c.kind]), h('strong', {}, c.title)), h('p', { class: 'muted' }, c.note))));
+};
+/** 펼칠 때 계산한다. 글감이 많으면 미리 계산하는 데 오래 걸린다. */
+const checkup = i => {
+  const box = h('div', {});
+  return h('details', { 'data-key': 'check' + i.id, ontoggle: e => e.target.open && box.replaceChildren(checked(i.body, i.post_id)) }, h('summary', {}, '올리기 전 점검'), box);
+};
+function editIdea(i) {
+  const out = h('div', { 'aria-live': 'polite' }), look = () => { const text = d.querySelector('[name=body]').value; out.replaceChildren(h('p', { class: 'muted' }, `${[...text.trim()].length} / ${C.LIMIT}자`), text.trim() ? checked(text, i.post_id) : ''); };
+  let wait;
+  const d = dialog(i.id ? '글감 고치기' : '글감 쓰기', form('저장', async (v, b) => await send('idea', { id: i.id, ...v }, '저장했습니다.', b) && d.close(),
+    field('제목', 'title', { value: i.title, required: true }), field('본문', 'body', { area: true, value: i.body, rows: 9, oninput: () => { clearTimeout(wait); wait = setTimeout(look, 400); } }), out,
+    h('div', { class: 'j-form__row' }, field('올릴 날', 'due', { type: 'date', value: i.due || '' }), field('시각', 'hour', { type: 'number', min: 0, max: 23, value: hourOf(i) ? A.slot(i) : '', placeholder: '16' })),
+    h('div', { class: 'j-form__row' }, field('소재', 'topic', { options: S.topics, value: i.topic }), field('상태', 'status', { options: ['대기', '사용함', '보류'], value: i.status || '대기' }))));
+  look();
+}
+/** 떠오른 한 줄을 바로 담는 칸. 첫 줄이 제목이 된다. */
+const jot = () => h('form', {
+  class: 'j-form jot', onsubmit: async e => {
+    e.preventDefault();
+    const text = memo.trim();
+    if (!text) return;
+    const [first] = text.split('\n');
+    if (await busy(e.submitter, () => call('idea', { title: line(first, 40), body: text === first && first.length <= 40 ? '' : text }))) { memo = ''; render(); toast('글감에 담았습니다.'); }
+  }
+}, h('label', { class: 'j-sr-only', for: 'jot' }, '글감 메모'),
+  h('textarea', { class: 'j-textarea', id: 'jot', rows: 2, placeholder: '방금 있었던 일, 떠오른 한 줄', value: memo, oninput: e => { memo = e.target.value; } }), h('button', { class: 'j-btn j-btn--secondary' }, '글감에 담기'));
+
+/* ---------- 댓글과 답글 ---------- */
+
+const people = () => {
+  const list = S.watch.filter(w => w.note), turn = day(S.overview.today) * 3;
+  return list.slice(0, 3).map((_, k) => list[(turn + k) % list.length]);
+};
+const waiting = () => [...S.unanswered.filter(C.asking), ...S.unanswered.filter(r => !C.asking(r) && !C.light(r))];
+const profile = u => 'https://www.threads.com/@' + encodeURIComponent(u);
+const visit = w => h('li', {}, ext(profile(w.username), '@' + w.username), h('span', { class: 'muted' }, ' ' + w.note));
+const seek = q => 'https://www.threads.com/search?serp_type=default&q=' + encodeURIComponent(q);
+/** 설정에 적은 관심 말로 쓰레드 검색을 연다 */
+const spots = () => S.config.interests.length ? h('div', { class: 'j-actions' }, S.config.interests.map(q => ext(seek(q), q, 'j-btn j-btn--sm j-btn--secondary')))
+  : h('p', { class: 'muted' }, h('a', { href: '#settings' }, '설정'), '에 관심 말을 적어 두면 여기에서 바로 찾을 수 있습니다.');
+function ask(r) {
+  const post = S.posts.find(p => p.id === r.post_id);
+  return h('li', {}, h('p', { class: 'row muted' }, h('strong', { class: 'ink' }, '@' + r.username), h('span', {}, ago(r.ts) + (r.count > 1 ? ` · 2주 동안 ${r.count}번` : '')), C.asking(r) && badge('질문', 'accent')), h('p', { class: 'pre' }, line(r.text, 200)),
+    post && h('p', { class: 'muted clip one' }, '내 글: ' + line(post.text, 60)),
+    h('div', { class: 'j-actions' }, ext(r.permalink, '답하러 가기', 'j-btn j-btn--sm j-btn--secondary'), button('넘기기', 'ghost', e => send('skip', { id: r.id }, null, e.currentTarget))));
+}
+
+/* ---------- 오늘 ---------- */
+
+// 지금 속도가 이어질 때 목표에 닿는 달
+function arrival(o, rate) {
+  if (o.followers == null || !(rate > 0)) return null;
+  const d = new Date((day(o.today) + Math.max(0, o.goal - o.followers) / rate) * 864e5);
+  return `${d.getUTCFullYear()}년 ${d.getUTCMonth() + 1}월`;
+}
+function alerts() {
+  const { sync, token } = S, link = (href, t) => h('a', { href }, t);
+  if (S.demo) return callout('', '가상 데이터', '실제 기록이 아닙니다.');
+  if (!S.web) return callout('', '맥에 있는 사본', '보기 전용입니다. 글감과 기록은 웹에서 고쳐 주세요.');
+  if (!token) return S.posts.length > 0 && callout('warn', '쓰레드를 연결하지 않았습니다', link('#settings', '설정'), '에서 연결하면 10분마다 숫자를 받아 옵니다.');
+  if (sync?.problem?.expired) return callout('danger', '쓰레드 연결이 끊겼습니다', link('#settings', '설정'), '에서 다시 연결해 주세요.');
+  if (sync && clock() - (sync.at ?? 0) > 3 * 3600) return callout('warn', '3시간 넘게 새 숫자를 받지 못했습니다', sync.problem?.message || '다음 수집에서 다시 시도합니다.');
+}
+function goal(o) {
+  if (o.followers == null) return null;
+  const rate = o.avg7, left = Math.max(0, o.goal - o.followers);
+  return h('section', { class: 'j-panel goal' },
+    h('p', { class: 'big' }, h('strong', {}, n(o.followers)), '명', o.gain_today != null && badge(`오늘 ${plus(o.gain_today)}`, o.gain_today > 0 ? 'ok' : null)),
+    h('div', { class: 'meter', role: 'img', 'aria-label': `${short(o.goal)} 명의 ${(o.followers / o.goal * 100).toFixed(1)}%` }, h('i', { style: `width:${Math.min(100, o.followers / o.goal * 100)}%` })),
+    h('p', { class: 'muted' }, left ? [`${short(o.goal)} 명까지 ${n(left)}명`, rate != null && `최근 7일은 하루 ${n(rate)}명`, arrival(o, rate) && `이 속도면 ${arrival(o, rate)}`].filter(Boolean).join(' · ') : `${short(o.goal)} 명을 넘었습니다`));
+}
+/** 처음 온 사람에게 보여 주는 순서 */
+function welcome() {
+  if (!S.web || (S.planned && S.token)) return null;
+  const step = (ok, title, text) => h('li', { class: ok ? 'done' : null }, h('h3', {}, title), !ok && h('p', { class: 'muted' }, text));
+  return panel('시작하기', null, h('ol', { class: 'steps' },
+    step(S.token, '쓰레드 연결하기', '내 글과 댓글, 팔로워 숫자를 10분마다 받아 옵니다. 글을 올리거나 답글을 달지는 않습니다.'),
+    step(S.planned, '목표와 관심 말 적기', '몇 명까지 갈지, 무슨 이야기를 하는 사람인지 적으면 뜨는 이슈 가운데 내 이야기와 닿은 것을 먼저 보여 줍니다.'),
+    step(false, '내 AI 연결하기 (선택)', '쓰던 AI가 내 성적을 읽고 글감을 찾아 여기에 담아 줍니다.')),
+    h('div', { class: 'j-actions' }, h('a', { class: 'j-btn', href: '#settings' }, '설정 열기')));
+}
+/** 지금 가장 도움이 되는 일. 계산은 coach.mjs가 한다. */
+const nudges = () => S.posts.length > 0 && S.nudges.length > 0 && panel('지금 가장 도움이 되는 일', null, h('ul', { class: 'list' }, S.nudges.slice(0, 3).map(x => {
+  const p = x.post && S.posts.find(p => p.id === x.post);
+  return h('li', {}, p ? h('button', { class: 'link', onclick: () => detail(p) }, h('strong', {}, x.title)) : h('a', { href: '#' + x.to }, h('strong', {}, x.title)), h('p', { class: 'muted' }, x.note));
+})));
+function todo() {
+  const { due, late, done, next, now } = S.agenda, first = now || due[0], rest = due.filter(i => i !== first);
+  const asks = waiting(), r = S.replied, went = r.today, each1 = went && Math.round(r.today_views / went);
+  const step = (ok, title, ...kids) => h('li', { class: ok ? 'done' : null }, h('h3', {}, title), kids);
+  const each = i => fold('today' + i.id, label(i), draft(i));
+  return panel('오늘 할 일', null, h('ol', { class: 'steps' },
+    step(!due.length && done, due.length ? `올릴 글 ${due.length}개` + (done ? ` · ${done}개는 올림` : '') : done ? `오늘 글 ${done}개를 올렸습니다` : '오늘 올릴 글이 없습니다',
+      first ? [h('p', {}, h('strong', {}, label(first))), draft(first)] : next && h('p', { class: 'muted' }, `다음 글 ${label(next)}`),
+      rest.map(each), late.length > 0 && fold('late', `밀린 글 ${late.length}개`, late.map(each))),
+    step(!asks.length, asks.length ? `답할 댓글 ${asks.length}개` : '댓글에 모두 답했습니다',
+      asks.length > 0 && [h('ul', { class: 'list' }, asks.slice(0, 2).map(ask)), asks.length > 2 && h('p', {}, h('a', { href: '#replies' }, `나머지 ${asks.length - 2}개`))]),
+    step(went >= 3, went ? `남의 글에 답글 ${went}개` : '이슈가 된 글에 답글 달기',
+      went < 3 ? [h('p', { class: 'muted' }, '지금 크게 퍼지는 글을 골라 내 경험 한 줄을 보탭니다.'), spots()]
+        : h('p', { class: 'muted' }, `조회 ${n(r.today_views)}회, 하나에 ${n(each1)}회` + (went >= 20 && each1 < r.mean ? `로 평소(${n(r.mean)}회)보다 적습니다. 오늘은 그만 달아도 됩니다.` : '입니다.')))));
+}
+function recent() {
+  const list = S.posts.filter(p => p.age_h < 72 && !p.is_quote && p.now.views != null).slice(0, 6);
+  return list.length > 0 && panel('최근 올린 글', '3일 이내',
+    h('ul', { class: 'list' }, list.map(p => h('li', {},
+    h('button', { class: 'link clip', onclick: () => detail(p) }, line(p.text, 90)),
+    h('p', { class: 'row muted' }, h('strong', { class: 'ink' }, `조회 ${n(p.now.views)}`), p.boost != null && badge(p.boost >= 1.5 ? `평소의 ${p.boost}배` : p.boost > .7 ? '평소만큼' : '평소보다 적음', p.boost >= 1.5 ? 'ok' : null), h('span', {}, `댓글 ${n(p.now.replies)} · ${ago(p.ts)}`))))),
+    h('p', { class: 'muted' }, '평소는 최근 글 20개가 올린 지 같은 시간이 지났을 때의 중앙값입니다.'));
+}
+function verdict() {
+  const v = S.verdict;
+  return v?.n > 0 && panel('올리는 방식, 이대로 갈까', `${md(v.since)} 이후 글 ${v.n}개`,
+    h('p', {}, `48시간 조회수 중앙값 `, h('strong', {}, n(v.mid) + '회'), ` · 새 팔로워 약 ${n(Math.max(0, v.fans))}명`),
+    h('p', { class: 'muted' }, v.left ? `5개가 모이면 방향을 정합니다. ${v.left}개 남았습니다.` : v.mid >= v.good ? '바꾼 효과가 있습니다. 이대로 이어 가고, 여유가 생기면 하나를 더 올려 보세요.' : v.mid >= v.low ? '아직 판단하기 이릅니다. 한 주 더 올리세요.' : '추천 노출이 줄었을 수 있습니다. 두 번째 글을 며칠 쉬고 그 시간에 답글을 달아 보세요.'));
+}
+function channels() {
+  const { views, fans } = S.channels;
+  return views && panel('어디서 왔나', '최근 7일', legend(['글', POST, 'dot'], ['답글', REPLY, 'dot']), share('조회수', views.posts, views.replies, '회'), share('새 팔로워', Math.max(0, fans.posts), Math.max(0, fans.replies), '명'),
+    h('p', { class: 'muted' }, '새 팔로워는 같은 시간에 생긴 조회수 비율로 나눈 추정입니다.'));
+}
+
+/* ---------- 1만으로 가는 길 ---------- */
+
+const far = d => day(d) - day(S.overview.today) > 330 ? `${d.slice(0, 4)}년 ${+d.slice(5, 7)}월` : `${+d.slice(5, 7)}월 ${+d.slice(8)}일`;
+/** 하루에 올리는 수를 바꿔 보며 언제 닿는지 셈한다 */
+function planner() {
+  const r = S.rates, o = S.overview;
+  if (o.followers == null || o.followers >= o.goal) return null;
+  if (r.post == null) return panel('숫자 바꿔 보기', null, empty('올린 지 3일이 지난 글이 5개 모이면 언제 닿는지 계산합니다.'));
+  pace ??= { posts: Math.min(6, Math.round(r.posts * 2) / 2), replies: Math.min(100, Math.round(r.replies / 5) * 5) };
+  const out = h('div', { 'aria-live': 'polite' }), say = { posts: h('strong'), replies: h('strong') };
+  const show = () => {
+    say.posts.textContent = pace.posts + '개'; say.replies.textContent = pace.replies + '개';
+    const goals = [...new Set([S.step, o.goal])], rows = goals.map(g => [g, C.forecast(S, pace.posts, pace.replies, g)]), gain = rows[0][1].mid?.gain;
+    out.replaceChildren(gain ? h('p', { class: 'big' }, '하루 약 ', h('strong', {}, n(gain)), '명') : empty('하나라도 올리면 계산합니다.'),
+      ...gain ? [h('dl', { class: 'j-metrics' }, rows.map(([g, f]) => metric(`${n(g)}명`, far(f.mid.date), `${n(f.mid.days)}일 뒤` + (f.low && f.low.days > f.mid.days ? ` · 크게 터진 글이 없으면 ${far(f.low.date)}` : ''))))] : []);
+  };
+  const slide = (key, label, max, step) => h('div', { class: 'j-field' }, h('label', { class: 'row between', for: 'p-' + key }, h('span', { class: 'j-field__label' }, label), say[key]),
+    h('input', { type: 'range', id: 'p-' + key, min: 0, max, step, value: pace[key], oninput: e => { pace[key] = +e.target.value; show(); } }));
+  show();
+  return panel('숫자 바꿔 보기', `요즘은 하루 글 ${n(r.posts)}개, 답글 ${n(r.replies)}개`, h('div', { class: 'two goal' }, h('div', { class: 'stack' }, slide('posts', '하루에 올리는 글', 6, .5), slide('replies', '하루에 다는 답글', 100, 5)), out),
+    h('p', { class: 'muted' }, `글 하나에 ${n(r.post)}명` + (r.reply ? `, 답글 하나에 ${r.reply}명` : '') + '이 늘었던 평균으로 셈합니다. 많이 올리면 하나의 힘이 줄 수 있어 약속이 아니라 견주기용입니다.'));
+}
+function weeks() {
+  const { now: a, before: b } = S.weekly, rows = [['새 팔로워', a.gain, b.gain], ['조회수', a.views, b.views], ['올린 글', a.posts, b.posts], ['단 답글', a.replies, b.replies]];
+  return panel('지난주와 이번 주', '최근 7일과 그 앞 7일', table([['항목'], ['지난주', 1], ['이번 주', 1], ['차이', 1]], rows.map(([name, x, y]) => h('tr', {}, h('td', { class: 'j-keep' }, name), [y == null ? '모름' : n(y), x == null ? '모름' : n(x), x == null || y == null ? '' : plus(x - y)].map(v => h('td', { class: 'j-num' }, v)))), '지난주와 이번 주'));
+}
+const sequels = () => S.sequels.length > 0 && panel('이어 쓸 글', '최근 45일에 팔로워를 많이 데려온 글', h('ul', { class: 'list' }, S.sequels.map(({ post: p, asked }) => h('li', {}, h('button', { class: 'link clip', onclick: () => detail(p) }, line(p.text, 90)),
+  h('p', { class: 'muted' }, `새 팔로워 약 ${n(Math.round(p.fans))}명 · 조회 ${n(p.now.views)}`),
+  asked.length > 0 && h('ul', { class: 'asked' }, asked.map(r => h('li', {}, line(r.text, 90)))),
+  h('div', { class: 'j-actions' }, button('뒷이야기 글감으로', 'secondary', e => send('idea', { title: line('뒷이야기: ' + p.text.split('\n')[0], 40), body: '', source: '후속', reason: [`${md(A.dayOf(p.ts))}에 팔로워 약 ${n(Math.round(p.fans))}명을 데려온 글의 후속`, ...asked.map(r => '질문: ' + line(r.text, 60))].join(' · ') }, '글감에 담았습니다.', e.currentTarget)))))),
+  h('p', { class: 'muted' }, '들여 쓴 줄은 그 글에 달린 질문입니다. 질문에 답하는 글이 가장 쓰기 쉬운 후속입니다.'));
+
+/* ---------- 뜨는 이슈 ---------- */
+
+const POLITICS = ['대통령', '국회', '민주당', '국민의힘', '여당', '야당', '탄핵', '총선', '대선', '지방선거', '장관', '검찰', '헌법재판'];
+const issue = t => h('li', {}, h('p', { class: 'row' }, h('strong', {}, t.q), t.match && badge(t.near ? '관심 말 ' + t.match : '기사에 ' + t.match, t.near && 'accent'), !t.hot && badge('지나감')),
+  h('p', { class: 'muted' }, [t.hours < 1 ? '방금 떴습니다' : `${t.hours}시간 전부터`, t.size > 0 && `검색 ${short(t.size)}회 이상`].filter(Boolean).join(' · ')),
+  t.news.slice(0, 2).map(x => h('p', { class: 'clip one' }, ext(x.url, x.title), x.from && h('span', { class: 'muted' }, ' ' + x.from))),
+  h('div', { class: 'j-actions' }, ext(seek(t.q), '쓰레드에서 보기', 'j-btn j-btn--sm j-btn--secondary'),
+    S.ideas.some(i => i.title === t.q) ? badge('글감에 담음') : button('글감으로', 'ghost', e => send('idea', { title: t.q, body: '', source: '이슈', reason: t.why || t.news[0]?.title }, '글감에 담았습니다.', e.currentTarget)),
+    button('빼고 보기', 'ghost', e => send('plan', { mute: [...S.config.mute, t.q] }, '이 이슈는 이제 보이지 않습니다.', e.currentTarget))));
+
+/** 글 하나의 성적과 분류 */
+function detail(p) {
+  const save = () => send('post', { id: p.id, kind: kind.value, topic: topic.value, brand_fit: fit.value });
+  const kind = select(S.kinds, p.kind, { 'aria-label': '유형', onchange: save }), topic = select(S.topics, p.topic, { 'aria-label': '소재', onchange: save });
+  const fit = select([['3', '높음'], ['2', '보통'], ['1', '낮음']], p.brand_fit, { 'aria-label': '브랜드 적합성', onchange: save });
+  const at = Object.entries(p.at).filter(([, v]) => v != null).map(([k, v]) => `${k}시간 ${n(v)}`).join(' · ');
+  const d = dialog(when(p.ts) + '에 올린 글', h('p', { class: 'pre draft' }, p.text || '(글 없음)'),
+    h('div', { class: 'j-actions' }, ext(p.permalink, '쓰레드에서 보기', 'j-btn j-btn--sm j-btn--secondary'), p.text && copy(p.text), p.text && keep(p.text.split('\n')[0], p.text, '옛 글', `${md(A.dayOf(p.ts))}에 조회 ${n(p.now.views)}회 나온 글`)),
+    h('dl', { class: 'j-metrics' }, metric('조회수', n(p.now.views), p.boost != null && `평소의 ${p.boost}배`), metric('새 팔로워', p.follows != null ? n(p.follows) : p.fans != null ? `약 ${n(Math.round(p.fans))}` : '없음', p.per1k != null && `조회 1천 회당 ${n(p.per1k)}명`),
+      metric('댓글', n(p.now.replies), p.rates.대화 != null && `조회의 ${p.rates.대화}%`), metric('공유', p.rates.확산 == null ? '없음' : n((p.now.reposts || 0) + (p.now.quotes || 0) + (p.now.shares || 0)), p.rates.확산 != null && `조회의 ${p.rates.확산}%`)),
+    at && h('p', { class: 'muted' }, '올린 뒤 조회수: ' + at),
+    h('div', { class: 'j-form__row' }, [['유형', kind], ['소재', topic], ['브랜드 적합성', fit]].map(([t, el]) => h('div', { class: 'j-field' }, h('span', { class: 'j-field__label' }, t), el))),
+    fold('app', '앱에서 본 값 적기', h('p', { class: 'muted' }, '프로필 방문과 팔로우는 쓰레드가 앱에서만 보여 줍니다. 적으면 추정치 대신 씁니다.'),
+      form('저장', async (v, b) => await send('insight', { id: p.id, ...v }, '저장했습니다.', b) && d.close(), h('div', { class: 'j-form__row' }, count('프로필 방문', 'visits', p.visits ?? ''), count('팔로우', 'follows', p.follows ?? '')))));
+}
+
+const ICONS = {
+  today: 'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4M9 15l2 2 4-4', issues: 'M4 17l5-5 4 3 7-8M15 7h5v5', replies: 'M4 5h16v11H10l-5 4v-4H4z', ideas: 'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4',
+  road: 'M6 21V4h12l-3 4.5 3 4.5H6', more: 'M4 7h16M4 12h16M4 17h16'
+};
+const TABS = { today: '오늘', issues: '이슈', replies: '답글', ideas: '글감', road: '1만', posts: '성과', network: '관계망', tests: '실험', bench: '벤치마킹', settings: '설정' };
+const MORE = { posts: '글마다 조회수와 새 팔로워, 어떤 글이 잘됐나', network: '누가 자주 오는지, 누구에게 답할지', tests: '두 가지 방식을 견주어 보기', bench: '지켜보는 계정과 모아 둔 외부 글', settings: '목표, 쓰레드 연결, 내 AI 연결, 로그인' };
+
+const VIEWS = {
+  today() {
+    const o = S.overview, live = S.experiments.find(e => e.status === '진행' && e.arms.A.assigned + e.arms.B.assigned), near = S.issues.filter(t => t.hot).slice(0, 3);
+    return page(new Date(o.today + 'T00:00:00Z').toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long', timeZone: 'UTC' }),
+      [S.sync?.at && `${ago(S.sync.at)}에 받은 숫자`, o.events[0] && `${md(o.events[0][0])} ${o.events[0][1]}`].filter(Boolean).join(' · '),
+      S.web && S.token && button('새로 받기', 'secondary', e => send('sync', {}, '새 숫자를 받았습니다.', e.currentTarget)),
+      alerts(), welcome(), goal(o), nudges(), S.posts.length > 0 && todo(), recent(),
+      near.length > 0 && panel('지금 뜨는 이슈', '구글 트렌드', h('ul', { class: 'list' }, near.map(issue)), h('p', {}, h('a', { href: '#issues' }, `모두 보기 ${S.issues.length}개`))),
+      S.web && panel('글감 메모', '한 줄이면 충분합니다', jot()), verdict(),
+      live && panel('진행 중인 실험', null, h('p', {}, `${live.name}: ${live.arm_a}과 ${live.arm_b} 비교`), h('p', { class: 'muted' }, live.verdict)));
+  },
+  issues() {
+    const mine = S.issues.filter(t => t.match), rest = S.issues.filter(t => !t.match), clean = POLITICS.every(w => S.config.mute.includes(w));
+    return page('뜨는 이슈', '한국에서 갑자기 많이 찾는 말입니다. 30분마다 새로 받습니다', null,
+      panel('내 이야기와 닿은 이슈', `${mine.length}개`, mine.length ? h('ul', { class: 'list' }, mine.map(issue)) : empty(S.config.interests.length ? '지금은 관심 말과 겹치는 이슈가 없습니다.' : '설정에 관심 말을 적으면 골라 보여 줍니다.')),
+      panel('관심 말로 찾기', '쓰레드 검색으로 열립니다', spots(), S.config.interests.length > 0 && fold('news', '오늘 뉴스로 찾기', h('div', { class: 'j-actions' }, S.config.interests.map(q => ext('https://news.google.com/search?hl=ko&gl=KR&ceid=KR:ko&q=' + encodeURIComponent(q + ' when:1d'), q, 'j-btn j-btn--sm j-btn--secondary'))))),
+      panel('지금 뜨는 이슈', `${rest.length}개`, rest.length ? some('issues', rest, 12, issue) : empty('아직 받은 이슈가 없습니다. 30분 안에 채워집니다.'),
+        S.web && !clean && h('div', { class: 'j-actions' }, button('정치 이야기 빼고 보기', 'secondary', e => send('plan', { mute: [...S.config.mute, ...POLITICS] }, '정치 이야기를 뺐습니다. 설정에서 되돌릴 수 있습니다.', e.currentTarget))),
+        h('p', { class: 'muted' }, '구글 트렌드가 공개한 급상승 검색어입니다. 쓰레드 안의 순위는 공식 API로 받을 수 없어, 단추를 누르면 쓰레드 검색을 엽니다. 남의 불행이나 확인되지 않은 소식에는 올라타지 않는 편이 낫습니다.')));
+  },
+  road() {
+    const o = S.overview, whole = o.view_series.filter(d => !d.open).at(-1);
+    return page(`${short(o.goal)} 명까지 가는 길`, S.step && o.followers != null ? `다음 고지 ${n(S.step)}명까지 ${n(S.step - o.followers)}명` : null, null,
+      !S.posts.length && welcome(), goal(o), planner(), S.posts.length > 0 && weeks(), sequels(), channels(),
+      h('dl', { class: 'j-metrics' },
+        o.goal_today != null && metric('오늘 목표선', n(o.goal_today), `다음 ${md(o.next_milestone.date)} ${n(o.next_milestone.followers)}명`),
+        o.need_per_day != null && metric('필요한 하루 순증', n(o.need_per_day), o.best28 != null && `가장 좋던 4주는 하루 ${n(o.best28)}명`),
+        metric('하루 조회수', n(whole?.views), whole && md(whole.date) + (whole.est ? ' · 답글 제외' : '')),
+        metric('30일 조회수', o.views_30d == null ? '없음' : short(o.views_30d), o.views_30d != null && o.views_source + (o.views_goal ? ` · 목표의 ${(o.views_30d / o.views_goal * 100).toFixed(1)}%` : ''))),
+      panel(o.goal_series.length ? '팔로워와 목표' : '팔로워', null, followerChart(o)),
+      h('p', {}, h('a', { href: '#posts' }, '글마다 성적 보기')));
+  },
+  replies() {
+    const r = S.replied, asks = waiting(), greet = S.unanswered.filter(C.light), days = r.days.slice(0, 7);
+    return page('답글', r.week ? `최근 7일 ${n(r.week)}개를 달아 조회 ${n(r.week_views)}회` : null, null,
+      panel('답할 댓글', `최근 7일 ${asks.length}개`, asks.length ? some('asks', asks, 5, ask) : empty('모두 답했습니다.'),
+        greet.length > 0 && fold('greet', `짧은 인사와 홍보 ${greet.length}개`, h('ul', { class: 'list' }, greet.slice(0, 60).map(ask)))),
+      panel('이슈가 된 글 찾기', '쓰레드 검색으로 열립니다', S.issues.some(t => t.near && t.hot) && h('p', {}, '지금 닿은 이슈: ', S.issues.filter(t => t.near && t.hot).slice(0, 3).map((t, i) => [i > 0 && ', ', ext(seek(t.q), t.q)])), spots(),
+        r.week_views > 0 && h('p', {}, `최근 7일 답글 조회수의 ${Math.round(100 * r.week_top / r.week_views)}%가 답글 5개에서 나왔습니다. 많이 다는 것보다 지금 크게 퍼지는 글을 고르는 편이 낫습니다.`),
+        h('p', { class: 'muted' }, [r.big >= 4 && r.big_days <= r.big / 2 && `1천 회를 넘긴 답글 ${n(r.big)}개가 ${n(r.big_days)}일에 몰려 있습니다. 이슈가 있는 날 더 다는 편이 낫습니다.`, '감사 인사만 있는 답글을 몇 분 안에 몰아서 달지 않습니다.'].filter(Boolean).join(' ')),
+        S.watch.some(w => w.note) && fold('people', '자주 갈 계정', h('ul', { class: 'list' }, people().map(visit)))),
+      days.length > 1 && panel('하루 답글', '남의 글에 단 것', table([['날짜'], ['답글', 1], ['조회수', 1], ['하나에', 1]], days.map(d => h('tr', {}, h('td', {}, md(d.date)), [n(d.n), n(d.views), n(Math.round(d.views / d.n))].map(v => h('td', { class: 'j-num' }, v)))), '날짜별 답글')),
+      r.best.length > 0 && panel('잘 퍼진 답글', '글로 키울 후보', h('ul', { class: 'list' }, r.best.slice(0, 12).map(b => h('li', {}, h('p', { class: 'pre' }, line(b.text, 140)),
+        h('div', { class: 'row' }, h('span', { class: 'muted' }, `조회 ${n(b.views)} · ${md(A.dayOf(b.ts))}`), ext(b.permalink, '열기'), keep(b.text, b.text, '답글', `조회 ${n(b.views)}회 나온 답글`)))))),
+      r.total > 0 && panel('답글 성적', S.backfill ? `옛 답글을 받는 중입니다. 지금까지 ${n(r.total)}개` : `남의 글에 단 답글 ${n(r.total)}개`,
+        h('dl', { class: 'j-metrics' }, metric('이번 주 답글', n(r.week)), metric('이번 주 답글 조회수', n(r.week_views)), metric('답글 하나 평균', n(r.mean)), metric('300회를 넘긴 비율', pct(r.spread))),
+        r.patterns.length > 0 && [h('div', { class: 'two' }, r.patterns.map(p => h('div', {}, h('h3', { class: 'sub' }, p.name), bars(p.rows.map(x => ({ name: x.value, n: x.n, size: x.mean, text: `${n(x.mean)}회 · ${pct(x.spread)}` })), 30)))),
+          h('p', { class: 'muted' }, '막대는 평균 조회수, 뒤의 값은 300회를 넘긴 비율입니다. 괄호 안은 답글 수이고 30개가 안 되면 흐리게 그립니다. 어떤 글에 달았는지도 함께 영향을 줍니다.')]));
+  },
+  ideas() {
+    const wait = S.ideas.filter(i => i.status === '대기'), dated = wait.filter(i => i.due), loose = wait.filter(i => !i.due), held = S.ideas.filter(i => i.status === '보류');
+    const used = S.ideas.filter(i => i.status === '사용함').sort((a, b) => (b.due || '').localeCompare(a.due || '')), byId = new Map(S.posts.map(p => [p.id, p]));
+    const item = i => h('li', {}, fold('idea' + i.id, [label(i), ' ', i.body.match(BLANK) ? badge('빈칸 확인', 'warn') : !i.body && badge('제목만')], draft(i)));
+    const old = i => { const p = byId.get(i.post_id); return h('li', {}, h('div', { class: 'row between' }, p ? h('button', { class: 'link', onclick: () => detail(p) }, label(i)) : h('span', {}, label(i)), h('span', { class: 'muted' }, p ? `조회 ${n(p.now.views)}` + (p.fans > 0 ? ` · 팔로워 약 ${n(Math.round(p.fans))}` : '') : i.due > S.overview.today ? '예약' : i.views != null ? `조회 ${n(i.views)}` : '')), !p && button('되돌리기', 'ghost', e => send('idea', { ...i, status: '대기' }, '대기로 되돌렸습니다.', e.currentTarget))); };
+    return page('글감', `${S.agenda.ready}개 준비됨` + (S.agenda.until ? ` · ${md(S.agenda.until)}까지 올릴 수 있습니다` : ''), S.web && button('새 글 쓰기', '', () => editIdea({ title: '', body: '' })),
+      S.web && panel('메모', '떠오르면 바로 적어 두세요', jot()),
+      panel('올릴 글', `${dated.length}개`, dated.length ? some('dated', dated, 14, item, 'list tight') : empty('날짜를 정한 글이 없습니다.')),
+      panel('날짜 없는 글감', `${loose.length}개`, loose.length ? some('loose', loose, 10, item, 'list tight') : empty('없습니다.')),
+      S.classics.length > 0 && panel('다시 써 볼 옛 글', '두 달이 지난 글 중 팔로워를 많이 데려온 글', h('ul', { class: 'list' }, S.classics.map(p => h('li', {}, h('button', { class: 'link clip', onclick: () => detail(p) }, line(p.text, 90)),
+        h('div', { class: 'row' }, h('span', { class: 'muted' }, `${md(A.dayOf(p.ts))} · 조회 ${n(p.now.views)} · 팔로워 약 ${n(Math.round(p.fans))}`), keep(p.text.split('\n')[0], p.text, '옛 글', `${md(A.dayOf(p.ts))}에 조회 ${n(p.now.views)}회, 팔로워 약 ${n(Math.round(p.fans))}명. 그대로 올리지 말고 뒷이야기나 다른 장면으로`))))), h('p', { class: 'muted' }, '그때 못 본 사람이 더 많습니다. 같은 문장 대신 뒷이야기로 다시 쓰는 편이 좋습니다.')),
+      used.length > 0 && panel('올린 글감', `${used.length}개`, some('used', used, 10, old, 'list tight')),
+      held.length > 0 && fold('held', `보류한 글감 ${held.length}개`, h('ul', { class: 'list tight' }, held.map(item))));
+  },
+  posts() {
+    const key = { ts: p => p.ts, views: p => p.now.views ?? -1, fans: p => p.fans ?? -1, per1k: p => p.per1k ?? -1, talk: p => p.rates.대화 ?? -1 }[postSort];
+    const list = [...S.posts].sort((a, b) => key(b) - key(a)).slice(0, postCount), num = (v, cls) => h('td', { class: 'j-num' + (cls ? ' ' + cls : '') + (v === '없음' ? ' muted' : '') }, v);
+    // 다음 글에 바로 쓸 수 있는 순서. 갈래가 많으면 글이 3개는 있는 것만 본다.
+    const first = ['유형', '문체', '소재', '길이'], rank = p => (first.indexOf(p.name) + 1) || 9;
+    const compare = S.patterns.filter(p => p.rows.length > 1).sort((a, b) => rank(a) - rank(b)).map(p => ({ ...p, rows: p.rows.length > 8 ? p.rows.filter(r => r.n >= 3) : p.rows }));
+    return page('성과', `글 ${S.posts.length}개`, null,
+      panel('하루 조회수', '글과 답글', viewChart(S.overview.view_series)),
+      panel('어떤 글이 잘됐나', '올린 지 3일 넘은 글', compare.length ? [h('p', { class: 'muted', style: 'margin-bottom:1rem' }, '막대는 조회수 중앙값, 뒤의 값은 평균 새 팔로워입니다. 5개가 안 되면 흐리게 그립니다. 원인이 아니라 함께 나타난 경향입니다.'),
+        h('div', { class: 'two' }, compare.map(p => h('div', {}, h('h3', { class: 'sub' }, p.name), bars(p.rows.map(r => ({ name: r.value, n: r.n, size: r.views, text: n(r.views) + (r.fans == null ? '' : ` · ${n(r.fans)}명`) })), 5))))] : empty('글을 수집하면 비교합니다.')),
+      panel('글', null,
+        h('div', { class: 'row', style: 'margin-bottom:.75rem' }, h('label', { for: 'sort', class: 'muted' }, '정렬'), select([['ts', '최신순'], ['views', '조회수'], ['fans', '새 팔로워'], ['per1k', '1천 회당 팔로워'], ['talk', '댓글률']], postSort, { id: 'sort', style: 'width:auto', onchange: e => { postSort = e.target.value; render(); $('#sort').focus(); } }, null)),
+        list.length ? table([['글'], ['조회수', 1], ['팔로워', 1], ['1천 회당', 1, 'wide'], ['댓글률', 1, 'wide'], ['확산율', 1, 'wide'], ['유형', 0, 'wide'], ['소재', 0, 'wide']],
+          list.map(p => h('tr', {}, h('td', { class: 'post-cell' }, h('button', { class: 'link clip', onclick: () => detail(p) }, line(p.text, 120)), h('span', { class: 'muted' }, md(A.dayOf(p.ts)))),
+            num(n(p.now.views)), num(p.follows != null ? n(p.follows) : p.fans != null ? `약 ${n(Math.round(p.fans))}` : '없음'), num(n(p.per1k), 'wide'), num(pct(p.rates.대화), 'wide'), num(pct(p.rates.확산), 'wide'), h('td', { class: 'wide' }, p.kind), h('td', { class: 'wide' }, p.topic))), '글 성과') : empty('아직 수집한 글이 없습니다.'),
+        S.posts.length > postCount && button(`더 보기 (${S.posts.length - postCount}개)`, 'secondary', () => { postCount += 50; render(); }),
+        h('p', { class: 'muted' }, '글을 누르면 자세한 숫자가 나오고 유형과 소재를 고칠 수 있습니다. 약이 붙은 팔로워는 추정치입니다. 1천 회당은 조회수 1,000회마다 늘어난 팔로워입니다.')));
+  },
+  network: networkPage,
+  tests() {
+    return page('실험', '한 번에 하나씩 비교합니다', null,
+      S.experiments.map(e => panel(e.name, `${e.status} · ${e.metric} 중앙값`, h('p', {}, e.hypothesis),
+        h('dl', { class: 'j-metrics', style: 'margin:.85rem 0' }, ['A', 'B'].map(k => metric(e['arm_' + k.toLowerCase()], e.arms[k].value == null ? '없음' : n(e.arms[k].value) + (e.metric === '댓글률' ? '%' : ''), `판정 ${e.arms[k].n}개 · 배정 ${e.arms[k].assigned}개`))),
+        h('p', {}, e.conclusion || e.verdict),
+        h('div', { class: 'j-actions', style: 'margin-top:.85rem' }, button('글 배정', 'secondary', () => assign(e)), button('상태와 결론', 'ghost', () => finish(e))))),
+      panel('새 실험', null, form('추가', (d, b) => send('experiment', d, '실험을 추가했습니다.', b),
+        h('div', { class: 'j-form__row' }, field('이름', 'name', { required: true }), field('가설', 'hypothesis')),
+        h('div', { class: 'j-form__row' }, field('조건 A', 'arm_a', { required: true }), field('조건 B', 'arm_b', { required: true }), field('볼 지표', 'metric', { options: ['조회수', '댓글률'], value: '조회수' })))));
+  },
+  bench() {
+    return page('벤치마킹', '새 글 검색과 7일 조회수는 Meta 심사를 통과해야 채워집니다', null,
+      panel('외부 글 모으기', '잘 쓴 글의 링크', form('저장', (d, b) => send('scrap', d, '저장했습니다.', b), field('링크', 'url', { type: 'url', required: true }), field('글 내용이나 요약', 'text', { area: true }), h('div', { class: 'j-form__row' }, field('작성자', 'author'), field('언어', 'lang', { options: ['한국어', '영어', '일본어'] }), field('모은 이유', 'why')))),
+      S.scraps.length > 0 && panel('모아 둔 외부 글', `${S.scraps.length}개`, h('ul', { class: 'list' }, S.scraps.map(x => h('li', {}, x.text && h('p', { class: 'pre' }, x.text), h('div', { class: 'row muted' }, [x.author, x.lang, x.why].filter(Boolean).join(' · '), ext(x.url, '열기'), button('지우기', 'ghost', e => send('scrap-delete', { id: x.id }, '지웠습니다.', e.currentTarget))))))),
+      panel('지켜보는 계정', '메모를 적은 계정은 답글 달 곳으로 돌아가며 나옵니다', S.watch.length ? some('watch', S.watch, 10, w => h('li', { class: 'side' }, h('div', {}, ext(profile(w.username), '@' + w.username), h('p', { class: 'muted' }, [w.followers != null && `팔로워 ${n(w.followers)}`, w.median_likes != null && `좋아요 ${n(w.median_likes)}`, w.median_replies != null && `댓글 ${n(w.median_replies)}`].filter(Boolean).join(' · ')), w.note && h('p', { class: 'muted' }, w.note)),
+        button('지우기', 'ghost', e => send('watch-delete', { username: w.username }, '지웠습니다.', e.currentTarget), { 'aria-label': `@${w.username} 지우기` })), 'list tight') : empty('지켜볼 계정을 추가해 주세요.'),
+        S.watch.length > 0 && h('p', { class: 'muted' }, '좋아요와 댓글은 그 계정이 최근에 올린 글의 중앙값입니다.'),
+        h('div', { style: 'margin-top:1rem' }, form('계정 추가나 메모 고치기', (d, b) => send('watch', d, '저장했습니다.', b), h('div', { class: 'j-form__row' }, field('계정 이름', 'username', { required: true, autocapitalize: 'none' }), field('메모', 'note'))))),
+      S.found.length > 0 && panel('찾은 글', S.found_total > S.found.length ? `${n(S.found_total)}개 중 좋아요 상위 ${S.found.length}개` : `${S.found.length}개`, h('ul', { class: 'list' }, S.found.map(f => h('li', {}, h('p', { class: 'pre' }, line(f.text, 240)), h('div', { class: 'row muted' }, [`@${f.username}`, f.q, md(A.dayOf(f.ts)), f.likes != null && `좋아요 ${n(f.likes)} · 댓글 ${n(f.replies)}`].filter(Boolean).join(' · '), ext(f.permalink, '열기'), safe(f.permalink) && button('모으기', 'ghost', e => send('scrap', { url: f.permalink, author: f.username, text: f.text, why: f.q || '반응이 큰 글' }, '모았습니다.', e.currentTarget))))))));
+  },
+  settings() {
+    if (!S.web) return page('설정', null, null, alerts());
+    const box = h('div', { class: 'stack' }, empty('불러오는 중입니다.'));
+    busy(null, async () => box.replaceChildren(...accountPanels(await api('account'), box)));
+    return page('설정', null, null, connection(), planPanel(), box);
+  },
+  more: () => page('더보기', null, null, h('section', { class: 'j-panel' }, h('ul', { class: 'list' }, Object.entries(MORE).map(([k, t]) => h('li', {}, h('a', { class: 'go', href: '#' + k }, h('strong', {}, TABS[k]), h('span', { class: 'muted' }, t))))))),
+};
+
+/* ---------- 설정 ---------- */
+
+function connection() {
+  const { token, sync } = S, paste = form('연결', (d, b) => send('token', d, '연결했습니다. 숫자를 받아 왔습니다.', b),
+    field('액세스 토큰', 'token', { type: 'password', autocomplete: 'off', required: true, hint: '내 Meta 앱에서 만든 토큰입니다. 암호화해 보관하고, 이 화면에 다시 보여 주지 않습니다.' }));
+  const go = text => S.link && [h('div', { class: 'j-actions' }, h('a', { class: 'j-btn', href: '/connect' }, text)), h('p', { class: 'muted' }, '쓰레드 로그인 창이 열립니다. 이 사이트를 운영하는 사람이 내 계정을 앱의 테스터로 초대하고, 내가 쓰레드 앱에서 수락한 뒤에 됩니다.')];
+  if (!token) return panel('쓰레드 연결', '아직 연결 전', h('p', {}, '10분마다 내 글, 댓글, 팔로워 숫자를 받아 옵니다. 글을 올리거나 답글을 다는 기능은 쓰지 않습니다.'), go('쓰레드 연결하기'), S.link ? fold('token', '토큰으로 연결하기', paste) : paste,
+    !S.owner && h('p', { class: 'muted' }, '받아 온 기록은 사람마다 따로 보관해 다른 친구는 볼 수 없습니다. 다만 이 사이트를 운영하는 사람은 저장소를 다룰 수 있습니다. 그 점이 걸리면 직접 설치해 쓰는 편이 낫습니다.'));
+  return panel('쓰레드 연결', '@' + S.me, sync?.problem ? callout(sync.problem.expired ? 'danger' : 'warn', sync.problem.expired ? '연결이 더는 통하지 않습니다' : '마지막 수집에 실패했습니다', sync.problem.message) : null,
+    h('p', {}, sync?.at ? `10분마다 숫자를 받습니다. 마지막은 ${ago(sync.at)}입니다.` : '곧 첫 숫자를 받습니다.'),
+    h('p', { class: 'muted' }, `연결은 ${md(A.dayOf(token.expires))}까지이고, 그 전에 스스로 늘립니다.`),
+    sync?.errors?.length > 0 && fold('errors', `건너뛴 항목 ${sync.errors.length}개`, h('ul', {}, sync.errors.map(e => h('li', {}, e)))),
+    fold('token', '다시 연결하기', go('쓰레드 로그인으로'), paste),
+    h('div', { class: 'j-actions' }, button('연결 끊기', 'ghost', e => confirm('쓰레드 연결을 끊을까요? 모아 둔 기록은 그대로 남습니다.') && send('token-delete', {}, '연결을 끊었습니다.', e.currentTarget))));
+}
+function planPanel() {
+  const c = S.config, lines = a => a.map(x => x.join(' ')).join('\n'), list = a => a.join(', ');
+  return panel('목표와 관심 말', S.planned ? null : '아직 정하기 전', form('저장', (d, b) => send('plan', d, '저장했습니다.', b),
+    h('div', { class: 'j-form__row' }, count('목표 팔로워', 'goal_followers', c.goal_followers), field('언제까지', 'goal_date', { type: 'date', value: c.goal_date || '', hint: '비워 두어도 됩니다.' }), count('30일 조회수 목표', 'goal_views_30d', c.goal_views_30d ?? '')),
+    field('관심 말', 'interests', { value: list(c.interests), placeholder: '육아, 자취 요리, 디자이너', hint: '내가 겪어서 할 말이 있는 것. 쉼표로 나눕니다. 뜨는 이슈와 쓰레드 검색에 씁니다.' }),
+    field('빼고 볼 말', 'mute', { area: true, rows: 2, value: list(c.mute), hint: '이 말이 들어간 이슈는 보여 주지 않고, 초안에 있으면 알려 줍니다.' }),
+    fold('plan-more', '더 자세히',
+      field('일정', 'events', { area: true, rows: 3, value: lines(c.events), placeholder: '2027-03-02 개강', hint: '한 줄에 하나씩, 날짜 뒤에 이름을 적습니다.' }),
+      field('중간 목표', 'milestones', { area: true, rows: 4, value: lines(c.milestones), placeholder: '2027-03-01 3000', hint: '한 줄에 하나씩, 날짜 뒤에 팔로워 수를 적습니다. 비워 두면 목표 날짜까지 고르게 나눕니다.' }),
+      field('소재', 'topics', { area: true, rows: 3, value: list(c.topics), hint: '글과 글감을 나눌 이름입니다.' }),
+      field('신분이 드러나는 말', 'identity', { area: true, rows: 2, value: list(c.identity), hint: '이 말이 든 답글과 아닌 답글의 조회수를 견줍니다. 새로 받는 답글부터 셉니다.' }))));
+}
+const ago2 = t => t ? ago(t) + '에 씀' : '아직 안 씀';
+const once = (title, value, ...kids) => dialog(title, h('p', { class: 'pre draft' }, value), h('div', { class: 'j-actions' }, copy(value, '')), kids);
+/** 내 AI가 기록을 읽는 길 */
+function aiPanel(a, again) {
+  const at = location.origin + '/mcp';
+  const make = (d, b) => busy(b, async () => {
+    const r = await api('key', d);
+    again(r.account);
+    once('새 접속 키', r.key, callout('warn', '지금 복사해 두세요', '창을 닫으면 다시 볼 수 없습니다. 이 키를 가진 사람은 내 기록을 읽을 수 있으니 남에게 보내지 마세요.'),
+      fold('claude-code', 'Claude Code에서 쓰려면', h('p', { class: 'pre draft' }, `claude mcp add --transport http threads ${at} --header "Authorization: Bearer ${r.key}"`), copy(`claude mcp add --transport http threads ${at} --header "Authorization: Bearer ${r.key}"`)));
+  });
+  return panel('내 AI 연결', a.keys.length ? `키 ${a.keys.length}개` : '쓰던 AI가 내 성적을 읽습니다',
+    h('p', {}, '연결하면 Claude에게 "내 쓰레드에서 글감 찾아 줘"라고 물을 수 있습니다. 글 성적과 댓글, 뜨는 이슈를 읽고, 고른 글감을 여기에 담아 줍니다. 쓰레드에 올리거나 답글을 달 수는 없습니다.'),
+    a.keys.length > 0 && h('ul', { class: 'list tight' }, a.keys.map(k => h('li', { class: 'row between' }, h('span', {}, k.name, h('span', { class: 'muted' }, ` …${k.tail} · ${ago2(k.seen)}`)), button('지우기', 'ghost', e => confirm(`${k.name} 키를 지울까요? 이 키를 쓰던 AI는 더 읽지 못합니다.`) && busy(e.currentTarget, async () => { again(await api('key-delete', { id: k.id })); toast('키를 지웠습니다.'); }))))),
+    form('접속 키 만들기', make, field('어디에 쓸 키인지', 'name', { placeholder: 'Claude', maxlength: 40 })),
+    fold('ai-how', 'Claude에 넣는 법', h('ol', { class: 'how' },
+      h('li', {}, '위에서 접속 키를 만들어 복사합니다.'),
+      h('li', {}, ext('https://claude.ai/customize/connectors', 'Claude의 커넥터 화면'), '에서 추가, 커스텀 커넥터 추가(Add custom connector)를 누릅니다.'),
+      h('li', {}, '주소에 ', h('code', {}, at), ' 를 넣습니다. ', copy(at, 'ghost')),
+      h('li', {}, '로그인 방식(Sign-in method)은 API key, 보내는 방식(Send as)은 Authorization: Bearer를 고르고 키를 붙여 넣습니다.'),
+      h('li', {}, '새 대화에서 "내 쓰레드에서 글감 3개 찾아 줘"라고 말해 봅니다.')),
+      h('p', { class: 'muted' }, 'AI가 읽은 내용은 그 AI 회사로 전해집니다. ChatGPT는 이 방식의 키를 받지 않아 아직 쓸 수 없습니다.')));
+}
+/** 이 기기의 알림. 아이폰은 홈 화면에 추가한 앱에서만 켤 수 있다. */
+function pushPanel() {
+  const box = h('div', { class: 'stack' }), can = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const draw = async () => {
+    if (!can) return box.replaceChildren(h('p', { class: 'muted' }, /iPhone|iPad/.test(navigator.userAgent) ? '아이폰에서는 공유 단추를 눌러 홈 화면에 추가한 뒤, 그 아이콘으로 열어야 알림을 켤 수 있습니다.' : '이 브라우저는 알림을 받을 수 없습니다.'));
+    // 브라우저와 서버가 모두 알고 있어야 켜진 것이다
+    const { key, on } = await api('push'), sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+    box.replaceChildren(sub && on ? button('이 기기의 알림 끄기', 'ghost', e => busy(e.currentTarget, async () => { await api('push-delete', {}); await sub.unsubscribe(); await draw(); toast('알림을 껐습니다.'); }))
+      : button('이 기기에서 알림 켜기', '', e => busy(e.currentTarget, async () => {
+        if (await Notification.requestPermission() !== 'granted') throw Error('알림이 막혀 있습니다. 휴대폰이나 브라우저 설정에서 허용해 주세요.');
+        await sub?.unsubscribe();
+        const raw = Uint8Array.from(atob(key.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
+        await navigator.serviceWorker.register('/sw.js');
+        const made = await (await navigator.serviceWorker.ready).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+        const { sent } = await api('push', { endpoint: made.endpoint });
+        await draw();
+        toast(sent ? '알림을 켰습니다. 곧 첫 알림이 옵니다.' : '켰지만 첫 알림을 보내지 못했습니다. 잠시 뒤 껐다 켜 주세요.');
+      })));
+  };
+  draw().catch(() => box.replaceChildren(h('p', { class: 'muted' }, '이 브라우저는 알림을 받을 수 없습니다.')));
+  return panel('휴대폰 알림', null, h('p', {}, '글이 평소의 2배 넘게 퍼질 때, 글감에 적은 올릴 시각이 됐을 때, 관심 말이 이슈로 떴을 때 알려 줍니다. 30분마다 살피고, 하루 다섯 번까지, 밤 11시부터 아침 8시까지는 쉽니다.'), box);
+}
+function friendsPanel(a, again) {
+  const make = (b, person, name) => busy(b, async () => {
+    const r = await api('invite', person ? { person } : {}), url = `${location.origin}/login#${r.code}`;
+    again(r.account);
+    once(person ? `${name}님의 새 비밀번호 주소` : '초대 주소', url, h('p', {}, person ? '하루 안에 한 번 쓸 수 있습니다. 새 비밀번호를 정하면 그 사람의 기기는 모두 로그아웃됩니다.' : '일주일 안에 한 사람이 한 번 쓸 수 있습니다. 친구가 열어 아이디와 비밀번호를 스스로 정합니다.'));
+  });
+  return panel('함께 쓰는 친구', `${a.people.length}명`, h('p', {}, '초대 주소로만 들어올 수 있습니다. 기록은 사람마다 따로 보관하고, 서로의 숫자는 보이지 않습니다.'),
+    a.people.length > 0 && h('ul', { class: 'list tight' }, a.people.map(p => h('li', { class: 'row between' }, h('span', {}, p.name, h('span', { class: 'muted' }, ` 마지막 ${ago(p.seen)}`)), h('span', { class: 'row' }, button('비밀번호 새로 정하기', 'ghost', e => make(e.currentTarget, p.id, p.name)),
+      button('내보내기', 'ghost', e => confirm(`${p.name}님의 계정과 기록을 모두 지울까요? 되돌릴 수 없습니다.`) && busy(e.currentTarget, async () => { again(await api('person-delete', { id: p.id })); toast('계정과 기록을 지웠습니다.'); })))))),
+    h('div', { class: 'j-actions' }, button('초대 주소 만들기', '', e => make(e.currentTarget))),
+    !S.link && h('p', { class: 'muted' }, '쓰레드 연결 단추는 아직 꺼져 있습니다. 앱 아이디와 시크릿을 넣으면 친구가 단추로 연결할 수 있고, 그 전에는 각자 만든 토큰을 붙여 넣어야 합니다.'));
+}
+function accountPanels(a, box) {
+  const secret = (label, name, auto, hint) => field(label, name, { type: 'password', autocomplete: auto, required: name === 'current', minlength: name === 'current' ? null : 9, hint });
+  const again = d => box.replaceChildren(...accountPanels(d, box));
+  return [
+    aiPanel(a, again), pushPanel(), a.owner && friendsPanel(a, again),
+    panel('아이디와 비밀번호', a.changed ? `${md(A.dayOf(a.changed))}에 바꿈` : '처음 비밀번호를 쓰는 중', form('바꾸기', (d, b) => {
+      if (d.password !== d.again) return toast('새 비밀번호 두 칸이 서로 다릅니다.');
+      busy(b, async () => { again(await api('account', { current: d.current, name: d.name, password: d.password })); toast('바꿨습니다. 다른 기기는 모두 로그아웃됐습니다.'); });
+    }, field('아이디', 'name', { value: a.name, autocomplete: 'username', autocapitalize: 'none', required: true }), secret('지금 비밀번호', 'current', 'current-password'),
+      secret('새 비밀번호', 'password', 'new-password', '9자 이상. 비워 두면 아이디만 바뀝니다.'), secret('새 비밀번호 한 번 더', 'again', 'new-password'))),
+    panel('로그인한 기기', `${a.devices.length}대`, h('ul', { class: 'list tight' }, a.devices.map(d => h('li', { class: 'row between' }, h('span', {}, d.device, ' ', d.here && badge('이 기기', 'accent')), h('span', { class: 'muted' }, ago(d.seen))))),
+      h('div', { class: 'j-actions' }, button('로그아웃', 'secondary', e => busy(e.currentTarget, async () => { await api('logout', {}); location.replace('/login'); })),
+        a.devices.length > 1 && button('다른 기기 모두 로그아웃', 'ghost', e => busy(e.currentTarget, async () => { again(await api('logout-others', {})); toast('다른 기기를 로그아웃시켰습니다.'); })))),
+    panel('내 기록', null, h('p', {}, '글, 조회수, 댓글, 글감을 파일 하나로 받습니다. 연결에 쓰는 토큰은 들어 있지 않습니다.'), h('div', { class: 'j-actions' }, h('a', { class: 'j-btn j-btn--sm j-btn--secondary', href: '/api/export', download: 'threads-10k.json' }, '내려받기')),
+      !a.owner && fold('leave', '계정 지우기', h('p', {}, '계정과 모아 둔 기록을 모두 지웁니다. 되돌릴 수 없습니다. 쓰레드의 글은 그대로입니다.'),
+        form('모두 지우기', (d, b) => confirm('계정과 기록을 모두 지울까요? 되돌릴 수 없습니다.') && busy(b, async () => { await api('leave', d); location.replace('/login'); }), secret('지금 비밀번호', 'current', 'current-password'))))].filter(Boolean);
+}
+
+function assign(e) {
+  const recent = S.posts.slice(0, 40), arm = p => e.arms.A.posts.includes(p.id) ? 'A' : e.arms.B.posts.includes(p.id) ? 'B' : '';
+  dialog(`${e.name}: 글 배정`, recent.length ? h('ul', { class: 'list' }, recent.map(p => h('li', {}, h('p', { class: 'clip' }, line(p.text, 140)),
+    select([['A', e.arm_a], ['B', e.arm_b]], arm(p), { 'aria-label': '조건', onchange: ev => send('assign', { experiment_id: e.id, post_id: p.id, arm: ev.target.value }) }, '배정 안 함')))) : empty('수집한 글이 없습니다.'));
+}
+function finish(e) {
+  const d = dialog(`${e.name}: 결론`, form('저장', async (v, b) => await send('experiment', { id: e.id, ...v }, '저장했습니다.', b) && d.close(), field('상태', 'status', { options: ['대기', '진행', '완료'], value: e.status }), field('결론', 'conclusion', { area: true, value: e.conclusion || '' })));
+}
+
+/* ---------- 시작 ---------- */
+
+function render() {
+  const hash = location.hash.slice(1), tab = Object.hasOwn(VIEWS, hash) ? hash : 'today', low = Object.hasOwn(MORE, tab) ? 'more' : tab;
+  const open = new Set([...document.querySelectorAll('#main details[open][data-key]')].map(d => d.dataset.key));
+  untip();
+  document.title = `${TABS[tab] || '더보기'} · 쓰레드 1만`;
+  $('#who').textContent = S.demo ? '가상 데이터' : S.me ? '@' + S.me : '';
+  $('#nav').replaceChildren(...Object.entries(TABS).map(([k, v]) => h('li', {}, h('a', { href: '#' + k, 'aria-current': k === tab && 'page' }, v))));
+  const asks = waiting().length;
+  $('#tabs').replaceChildren(...Object.entries(ICONS).map(([k, path]) => h('a', { href: '#' + k, 'aria-current': k === low && 'page' }, s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: path })), TABS[k] || '더보기',
+    k === 'replies' && asks > 0 && h('b', { 'aria-label': `답할 댓글 ${asks}개` }, asks))));
+  $('#main').replaceChildren(...VIEWS[tab]().flat().filter(Boolean));
+  for (const d of document.querySelectorAll('#main details[data-key]')) d.open = open.has(d.dataset.key);
+}
+addEventListener('hashchange', () => { if (S) { render(); scrollTo(0, 0); } });
+document.addEventListener('visibilitychange', () => { if (S && !document.hidden) freshen(); });
+Promise.all([import('/analytics.mjs'), import('/coach.mjs'), api('data')]).then(([a, c, d]) => {
+  A = a; C = c; absorb(d); rebuild(); loaded = clock();
+  render();
+  freshen();
+}).catch(e => $('#main').replaceChildren(h('div', { class: 'stack' }, empty(e.message), h('div', {}, button('다시 시도', 'secondary', () => location.reload())))));
