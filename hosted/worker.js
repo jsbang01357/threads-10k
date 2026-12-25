@@ -92,6 +92,7 @@ async function api(req, env, url, now) {
     case 'token-delete': await home('disconnect'); return json(reload);
     case 'push': await subscribe(env, me, d, url.origin, now); await home('greet'); return json({ sent: await notify(env, me.person, now) });
     case 'push-delete': await unsubscribe(env, me); return json({});
+    case 'mine': return json(await home('mine', d));
     case 'sync': await home('collect', { gentle: true }); return json(reload);
     default: return json(await home('act', { name, body: d }));
   }

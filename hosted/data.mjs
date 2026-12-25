@@ -17,6 +17,7 @@ const COLUMNS = {
   contacts: 'username,category,note',
   contact_totals: 'username,incoming,outgoing,first_ts,last_ts',
   ideas: 'id,title,body,topic,reason,source,status,created,due,views,visits,follows,post_id',
+  mined: 'idea_id,reply_ids,format',
   scraps: 'id,url,author,text,lang,why,created',
   experiments: 'id,name,hypothesis,arm_a,arm_b,metric,status,conclusion,created',
   experiment_posts: 'experiment_id,post_id,arm',
@@ -50,17 +51,17 @@ export const older = async (db, part) => `{${await pack(db, { replies: `replies 
 
 /** extra에는 모두가 함께 쓰는 자료(뜨는 이슈)를 넣어 부른다 */
 export async function everything(db, now, extra) {
-  const [tables, { results }, found, parts] = await Promise.all([pack(db, choose(Object.keys(COLUMNS), now)), db.prepare('SELECT key,value FROM settings').all(),
-    db.prepare('SELECT COUNT(*) AS n FROM found').first('n'), db.prepare(`SELECT MAX(rowid)/${PART}+1 AS n FROM replies`).first('n')]);
+  const [tables, { results }, found, parts, written] = await Promise.all([pack(db, choose(Object.keys(COLUMNS), now)), db.prepare('SELECT key,value FROM settings').all(),
+    db.prepare('SELECT COUNT(*) AS n FROM found').first('n'), db.prepare(`SELECT MAX(rowid)/${PART}+1 AS n FROM replies`).first('n'), db.prepare('SELECT COUNT(*) AS n FROM outgoing').first('n')]);
   const s = Object.fromEntries(results.map(r => [r.key, JSON.parse(r.value)]));
   const head = { ...extra, web: true, now, me: s.username ?? null, sync: s.last_sync ?? null, token: s.token ?? null, views_at: s.views_at ?? null, backfill: !!s.token && s.replies_back !== 'done',
-    found_total: found, parts: parts || 0, config: planOf(s.plan), planned: !!s.plan };
+    found_total: found, written, parts: parts || 0, config: planOf(s.plan), planned: !!s.plan };
   return JSON.stringify(head).slice(0, -1) + `,${tables}}`;
 }
 
 /** 내려받을 기록 전부. 토큰이 든 표는 넣지 않는다. */
 export async function dump(db) {
-  const names = ['settings', ...Object.keys(COLUMNS).filter(n => n !== 'best')];
+  const names = ['settings', 'lost', ...Object.keys(COLUMNS).filter(n => n !== 'best')];
   const all = await db.batch(names.map(n => db.prepare(`SELECT * FROM ${n}`)));
   return JSON.stringify(Object.fromEntries(names.map((n, i) => [n, all[i].results])));
 }

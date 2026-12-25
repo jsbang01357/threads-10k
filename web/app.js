@@ -38,8 +38,8 @@ const ext = (url, label, cls) => safe(url) ? h('a', { href: url, target: '_blank
 /* ---------- 자료 ---------- */
 
 // A와 C는 계산 모듈, D는 받은 표, S는 화면에 쓸 값
-let A, C, D = { replies: [] }, S, loaded = 0;
-let postSort = 'ts', postCount = 20, memo = '', pace;
+let A, C, U, D = { replies: [] }, S, loaded = 0;
+let postSort = 'ts', postCount = 20, memo = '', pace, written = { q: {} };
 const rebuild = () => { S = C.guide(A.build(D, clock())); };
 
 async function api(path, body) {
@@ -254,6 +254,20 @@ function bars(rows, few) {
   const max = Math.max(1, ...rows.map(r => r.size));
   return h('div', { class: 'bars' }, rows.map(r => [h('span', {}, `${r.name} (${n(r.n)})`), h('div', {}, h('div', { class: 'bar' + (r.n < few ? ' few' : ''), style: `width:${r.size / max * 100}%` })), h('span', { class: 'num' }, r.text)]));
 }
+/** 세로 막대 하나짜리 그래프. rows는 [이름, 값, 풍선에 적을 말]이다. */
+const columns = (rows, label) => chart(W => {
+  const H = 170, L = 40, T = 20, B = 26, most = Math.max(...rows.map(r => r[1])), max = nice(Math.max(4, most)), step = (W - L) / rows.length, bw = Math.min(24, step - 2), Y = v => T + (1 - v / max) * (H - T - B), base = H - B, peak = rows.findIndex(r => r[1] === most);
+  return s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': label },
+    [max / 2, max].map(v => [s('line', { class: 'grid', x1: L, x2: W, y1: Y(v), y2: Y(v) }), s('text', { x: L - 8, y: Y(v) + 4, 'text-anchor': 'end' }, short(v))]),
+    s('line', { class: 'axis', x1: L, x2: W, y1: base, y2: base }),
+    rows.map(([name, v, more], i) => {
+      const x = L + i * step + (step - bw) / 2, y = Y(v), r = Math.min(4, base - y, bw / 2);
+      return s('g', { onpointermove: e => tip(e, name, `댓글 ${n(v)}개`, more), onpointerleave: untip }, s('rect', { x: L + i * step, y: T, width: step, height: H - T - B, fill: 'transparent' }),
+        v > 0 && s('path', { fill: REPLY, d: `M${x} ${base}V${y + r}Q${x} ${y} ${x + r} ${y}H${x + bw - r}Q${x + bw} ${y} ${x + bw} ${y + r}V${base}Z` }),
+        i === peak && v > 0 && s('text', { class: 'strong', x: Math.min(W - 12, Math.max(L + 12, x + bw / 2)), y: y - 6, 'text-anchor': 'middle' }, n(v)),
+        i % Math.ceil(rows.length / (W / 60)) === 0 && s('text', { x: x + bw / 2, y: H - 7, 'text-anchor': 'middle' }, name));
+    }));
+});
 /** 둘로 나뉜 몫 */
 const share = (label, a, b, unit) => h('div', { class: 'share' }, h('p', { class: 'row between' }, h('strong', {}, label), h('span', { class: 'muted' }, `글 ${n(a)}${unit} · 답글 ${n(b)}${unit}`)),
   a + b > 0 && h('div', { class: 'split', role: 'img', 'aria-label': `글 ${Math.round(100 * a / (a + b))}%, 답글 ${Math.round(100 * b / (a + b))}%` }, a > 0 && h('i', { style: `flex:${a};background:${POST}` }), b > 0 && h('i', { style: `flex:${b};background:${REPLY}` })));
@@ -269,12 +283,19 @@ const compose = i => {
   const tag = /주제 태그 (.+?)( · |$)/.exec(i.reason || '')?.[1];
   return 'https://www.threads.com/intent/post?text=' + encodeURIComponent(i.body) + (tag && !/[.&\n]/.test(tag) ? '&tag=' + encodeURIComponent(tag) : '');
 };
-const keep = (title, body, source, reason) => S.ideas.some(i => i.body === body) ? badge('글감에 담음')
-  : button('글감으로', 'secondary', e => send('idea', { title: line(title, 30), body, source, reason }, '글감에 담았습니다.', e.currentTarget));
+const keep = (title, body, source, reason, reply_ids) => S.ideas.some(i => i.body === body) ? badge('글감에 담음')
+  : button('글감으로', 'secondary', e => send('idea', { title: line(title, 30), body, source, reason, reply_ids }, '글감에 담았습니다.', e.currentTarget));
+/** 내 댓글에서 찾은 글감이면 언제, 어느 댓글에서 찾았는지 보여 준다 */
+function origin(i) {
+  const m = (D.mined || []).find(m => m.idea_id === i.id), ids = m ? JSON.parse(m.reply_ids) : [];
+  if (!m) return null;
+  return h('p', { class: 'row muted' }, m.format && badge(m.format), h('span', {}, `${md(A.dayOf(i.created))}에 내 댓글에서 찾음`),
+    ids.length > 0 && S.web && button(`원본 댓글 ${ids.length}개`, 'ghost', e => busy(e.currentTarget, async () => { const { 댓글: list } = await api('mine', { ids }); dialog('글감이 된 댓글', h('ul', { class: 'list' }, list.map(r => reply(r, true)))); })));
+}
 
 function draft(i) {
   const blanks = i.body.match(BLANK), future = i.due > S.overview.today;
-  return [memoOf(i) && h('p', { class: 'muted' }, memoOf(i)),
+  return [memoOf(i) && h('p', { class: 'muted' }, memoOf(i)), origin(i),
     i.body ? h('p', { class: 'pre draft' }, i.body) : empty('본문이 비어 있습니다. 고치기에서 적어 주세요.'),
     blanks && callout('warn', '대괄호 안을 확인하고 올려 주세요', blanks.join(' ')),
     i.body && checkup(i),
@@ -333,6 +354,58 @@ function ask(r) {
   return h('li', {}, h('p', { class: 'row muted' }, h('strong', { class: 'ink' }, '@' + r.username), h('span', {}, ago(r.ts) + (r.count > 1 ? ` · 2주 동안 ${r.count}번` : '')), C.asking(r) && badge('질문', 'accent')), h('p', { class: 'pre' }, line(r.text, 200)),
     post && h('p', { class: 'muted clip one' }, '내 글: ' + line(post.text, 60)),
     h('div', { class: 'j-actions' }, ext(r.permalink, '답하러 가기', 'j-btn j-btn--sm j-btn--secondary'), button('넘기기', 'ghost', e => send('skip', { id: r.id }, null, e.currentTarget))));
+}
+
+/* ---------- 내가 쓴 댓글 ---------- */
+
+const reply = (r, plain) => h('li', {}, h('p', { class: 'pre' }, r.댓글 || '(글 없음)'),
+  h('div', { class: 'row' }, h('span', { class: 'muted' }, [r.언제.slice(0, 10), r.조회수 == null ? r.지표 : `조회 ${n(r.조회수)}`, r.좋아요 > 0 && `좋아요 ${n(r.좋아요)}`, r.내글 ? '내 글에' : '남의 글에'].filter(Boolean).join(' · ')), r.지표 === '쓰레드에서 사라짐' && badge('사라짐', 'warn'),
+    ext(r.주소, '열기'), !plain && r.댓글 && keep(r.댓글, r.댓글, '답글', r.조회수 == null ? '내 댓글에서' : `조회 ${n(r.조회수)}회 나온 댓글`, [r.id])));
+const ORDER = { 'date:desc': '최신순', 'date:asc': '오래된 순', 'views:desc': '조회수 높은 순', 'views:asc': '조회수 낮은 순', 'likes:desc': '좋아요 많은 순' };
+/** 저장된 댓글 전부에서 서버가 찾아 준다. 화면이 받아 둔 5,000개 안에서만 찾지 않는다. */
+async function seekMine(q) {
+  const { order = 'date:desc', ...rest } = q, [sort_by, sort_order] = order.split(':');
+  const ask = { ...Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== '')), sort_by, sort_order, limit: 10, ...(order === 'views:asc' && { include_unknown_metrics: false }) };
+  const got = await api('mine', ask);
+  Object.assign(written, { q, ask, rows: got.댓글, next: got.next_cursor, total: got.전체일치, state: got.수집 });
+}
+function minePage() {
+  const total = D.written ?? 0, q = written.q, box = h('div', { class: 'stack' }), sums = h('div', { class: 'stack' }), find = (v, b) => busy(b, async () => { await seekMine(v); draw(); });
+  if (!S.web) return page('내 댓글', null, null, panel('웹에서 볼 수 있습니다', null, empty('댓글 찾기와 분석은 웹에서만 됩니다.')));
+  const draw = () => {
+    const { rows, total, next, state } = written;
+    box.replaceChildren(h('p', { class: 'muted', role: 'status' }, `${n(total)}개 가운데 ${n(rows.length)}개`), rows.length ? h('ul', { class: 'list' }, rows.map(r => reply(r))) : empty(state.전체저장 ? '맞는 댓글이 없습니다. 낱말을 줄이거나 조건을 풀어 보세요.' : '아직 모은 댓글이 없습니다. 쓰레드를 연결하면 옛 댓글부터 차례로 받아 옵니다.'),
+      ...next ? [h('div', {}, button('더 보기', 'secondary', e => busy(e.currentTarget, async () => { const more = await api('mine', { limit: 30, cursor: written.next }); written.rows.push(...more.댓글); written.next = more.next_cursor; draw(); })))] : []);
+  };
+  const sum = () => sums.replaceChildren(...mineStats(written.stats).filter(Boolean));
+  const fail = b => e => b.replaceChildren(empty(e.message));
+  written.rows ? draw() : seekMine(q).then(draw).catch(fail(box));
+  // 숫자는 새로 받을 때마다 달라지므로 화면을 열 때 다시 센다
+  if (written.stats) sum();
+  if (written.loaded !== loaded) { const at = loaded; api('mine', { sum: true }).then(d => { written.stats = d; written.loaded = at; sum(); }).catch(fail(sums)); }
+  const set = (name, label, opt) => field(label, name, { value: q[name] ?? '', ...opt });
+  return page('내 댓글', `지금까지 쓴 댓글 ${n(total)}개`, null,
+    S.backfill && callout('', '옛 댓글을 받는 중입니다', '10분마다 300개까지 거슬러 갑니다. 지금은 받은 것만 보입니다.'),
+    panel('댓글 찾기', '저장된 댓글 전부에서', h('form', { class: 'j-form', onsubmit: e => { e.preventDefault(); find(Object.fromEntries(new FormData(e.target)), e.submitter); } },
+      set('query', '찾을 말', { type: 'search', placeholder: '낱말 여러 개, 또는 "그대로 이어진 말"', maxlength: 200 }),
+      h('div', { class: 'j-form__row' }, field('어디에 쓴 것', 'scope', { options: [['all', '모두'], ['own_posts', '내 글'], ['others_posts', '남의 글']], value: q.scope || 'all' }), field('차례', 'order', { options: Object.entries(ORDER), value: q.order || 'date:desc' })),
+      fold('mine-more', '더 좁혀 찾기', field('여러 낱말이면', 'match', { options: [['all', '모두 들어 있는 것'], ['any', '하나라도 있는 것'], ['phrase', '적은 그대로']], value: q.match || 'all' }), h('div', { class: 'j-form__row' }, set('date_from', '이 날부터', { type: 'date' }), set('date_to', '이 날까지', { type: 'date' })), h('div', { class: 'j-form__row' }, ...[['min_views', '조회수 최소'], ['min_likes', '좋아요 최소'], ['min_length', '글자 수 최소']].map(([k, t]) => set(k, t, { type: 'number', min: 0, inputmode: 'numeric' })))),
+      h('div', { class: 'j-actions' }, h('button', { class: 'j-btn' }, '찾기'), button('잘 퍼진 것', 'secondary', e => find({ order: 'views:desc' }, e.currentTarget)), button('묻힌 긴 댓글', 'secondary', e => find({ order: 'views:asc', min_length: '80' }, e.currentTarget)))), box),
+    sums);
+}
+/** 서버가 센 숫자를 그린다. 원문은 들어 있지 않다. */
+function mineStats(d) {
+  const { 활동량: act, 성과: r, 수집: c } = d, weeks = [...act.주별].reverse(), mid = x => x.잰것 ? `조회수 중앙값 ${n(x.중앙조회)}회` : '조회수를 모름';
+  if (!c.전체저장) return [];
+  const rows = (list, of) => table([[of], ['댓글', 1], ['조회수 중앙값', 1]], list.map(x => h('tr', {}, h('td', { class: 'j-keep' }, x.이름), h('td', { class: 'j-num' }, n(x.댓글)), h('td', { class: 'j-num' }, n(x.중앙조회)))), of);
+  return [panel('언제 썼나', '한국 시간', h('div', { class: 'two' }, h('div', {}, h('h3', { class: 'sub' }, '시간대별 댓글'), columns(r.시간대별.map(x => [x.이름, x.댓글, mid(x)]), '시간대별 댓글 수')), h('div', {}, h('h3', { class: 'sub' }, `최근 ${weeks.length}주`), columns(weeks.map(x => [md(x.이름), x.댓글, mid(x)]), '주별 댓글 수'))),
+    fold('mine-table', '표로 보기', h('div', { class: 'two' }, rows(r.시간대별.filter(x => x.댓글), '시간대'), rows(act.주별, '시작하는 월요일')))),
+  r.잰것 > 0 && panel('조회수가 어떻게 나뉘나', `잰 댓글 ${n(r.잰것)}개`, h('dl', { class: 'j-metrics' }, metric('중앙값', n(r.중앙조회) + '회'), metric('평균', n(Math.round(r.평균조회)) + '회'), ...r.상위.filter(x => x.상위 !== '5%').map(x => metric(`상위 ${x.상위}`, `${n(x.조회수기준)}회부터`, `전체 조회수의 ${x.전체조회수에서차지}%`))),
+    h('div', { class: 'two' }, h('div', {}, h('h3', { class: 'sub' }, '조회수별 댓글 수'), bars(r.분포.map(x => ({ name: x.이름, n: x.댓글, size: x.댓글, text: x.비율 + '%' })), 0)), h('div', {}, h('h3', { class: 'sub' }, '길이별 조회수 중앙값'), bars(r.길이별.filter(x => x.잰것).map(x => ({ name: x.이름, n: x.잰것, size: x.중앙조회, text: n(x.중앙조회) + '회' })), 30))),
+    h('p', { class: 'muted' }, '어떤 글에 달았는지가 조회수에 크게 영향을 줍니다. 괄호 안은 댓글 수이고 30개가 안 되면 흐리게 그립니다.')),
+  panel('수집 상태', c.옛댓글수집 === '끝' ? '옛 댓글까지 받음' : `옛 댓글 ${c.옛댓글수집}`, h('dl', { class: 'j-metrics' }, metric('저장한 댓글', n(c.전체저장), `${c.첫댓글.slice(0, 10)}부터`), metric('조회수를 잰 것', n(c.지표있음)), metric('아직 재지 않은 것', n(c.아직재지않음)), metric('재지 못한 것', n(c.재지못함), c.쓰레드에서사라짐 > 0 && `쓰레드에서 사라진 것 ${n(c.쓰레드에서사라짐)}개`)),
+    c.수집오류 && h('p', { class: 'muted' }, '마지막 오류: ' + c.수집오류)),
+  h('p', { class: 'muted' }, '이 댓글들에서 글감을 캐는 일은 연결한 AI에게 맡길 수 있습니다. ', h('a', { href: '#settings' }, '내 AI 연결'), '을 하고 "내 댓글에서 글감을 찾아 줘"라고 말해 보세요.')];
 }
 
 /* ---------- 오늘 ---------- */
@@ -471,8 +544,8 @@ const ICONS = {
   today: 'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4M9 15l2 2 4-4', issues: 'M4 17l5-5 4 3 7-8M15 7h5v5', replies: 'M4 5h16v11H10l-5 4v-4H4z', ideas: 'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4',
   road: 'M6 21V4h12l-3 4.5 3 4.5H6', more: 'M4 7h16M4 12h16M4 17h16'
 };
-const TABS = { today: '오늘', issues: '이슈', replies: '답글', ideas: '글감', road: '1만', posts: '성과', network: '관계망', tests: '실험', bench: '벤치마킹', settings: '설정' };
-const MORE = { posts: '글마다 조회수와 새 팔로워, 어떤 글이 잘됐나', network: '누가 자주 오는지, 누구에게 답할지', tests: '두 가지 방식을 견주어 보기', bench: '지켜보는 계정과 모아 둔 외부 글', settings: '목표, 쓰레드 연결, 내 AI 연결, 로그인' };
+const TABS = { today: '오늘', issues: '이슈', replies: '답글', ideas: '글감', road: '1만', posts: '성과', mine: '내 댓글', network: '관계망', tests: '실험', bench: '벤치마킹', settings: '설정' };
+const MORE = { posts: '글마다 조회수와 새 팔로워, 어떤 글이 잘됐나', mine: '지금까지 쓴 댓글 전부에서 찾기, 시간대와 길이별 성적', network: '누가 자주 오는지, 누구에게 답할지', tests: '두 가지 방식을 견주어 보기', bench: '지켜보는 계정과 모아 둔 외부 글', settings: '목표, 쓰레드 연결, 내 AI 연결, 로그인' };
 
 const VIEWS = {
   today() {
@@ -517,7 +590,7 @@ const VIEWS = {
         S.watch.some(w => w.note) && fold('people', '자주 갈 계정', h('ul', { class: 'list' }, people().map(visit)))),
       days.length > 1 && panel('하루 답글', '남의 글에 단 것', table([['날짜'], ['답글', 1], ['조회수', 1], ['하나에', 1]], days.map(d => h('tr', {}, h('td', {}, md(d.date)), [n(d.n), n(d.views), n(Math.round(d.views / d.n))].map(v => h('td', { class: 'j-num' }, v)))), '날짜별 답글')),
       r.best.length > 0 && panel('잘 퍼진 답글', '글로 키울 후보', h('ul', { class: 'list' }, r.best.slice(0, 12).map(b => h('li', {}, h('p', { class: 'pre' }, line(b.text, 140)),
-        h('div', { class: 'row' }, h('span', { class: 'muted' }, `조회 ${n(b.views)} · ${md(A.dayOf(b.ts))}`), ext(b.permalink, '열기'), keep(b.text, b.text, '답글', `조회 ${n(b.views)}회 나온 답글`)))))),
+        h('div', { class: 'row' }, h('span', { class: 'muted' }, `조회 ${n(b.views)} · ${md(A.dayOf(b.ts))}`), ext(b.permalink, '열기'), keep(b.text, b.text, '답글', `조회 ${n(b.views)}회 나온 답글`, [b.id]))))), h('p', {}, h('a', { href: '#mine' }, `내가 쓴 댓글 ${n(D.written)}개 모두 보기`))),
       r.total > 0 && panel('답글 성적', S.backfill ? `옛 답글을 받는 중입니다. 지금까지 ${n(r.total)}개` : `남의 글에 단 답글 ${n(r.total)}개`,
         h('dl', { class: 'j-metrics' }, metric('이번 주 답글', n(r.week)), metric('이번 주 답글 조회수', n(r.week_views)), metric('답글 하나 평균', n(r.mean)), metric('300회를 넘긴 비율', pct(r.spread))),
         r.patterns.length > 0 && [h('div', { class: 'two' }, r.patterns.map(p => h('div', {}, h('h3', { class: 'sub' }, p.name), bars(p.rows.map(x => ({ name: x.value, n: x.n, size: x.mean, text: `${n(x.mean)}회 · ${pct(x.spread)}` })), 30)))),
@@ -555,6 +628,7 @@ const VIEWS = {
         S.posts.length > postCount && button(`더 보기 (${S.posts.length - postCount}개)`, 'secondary', () => { postCount += 50; render(); }),
         h('p', { class: 'muted' }, '글을 누르면 자세한 숫자가 나오고 유형과 소재를 고칠 수 있습니다. 약이 붙은 팔로워는 추정치입니다. 1천 회당은 조회수 1,000회마다 늘어난 팔로워입니다.')));
   },
+  mine: minePage,
   network: networkPage,
   tests() {
     return page('실험', '한 번에 하나씩 비교합니다', null,
@@ -580,12 +654,15 @@ const VIEWS = {
     if (!S.web) return page('설정', null, null, alerts());
     const box = h('div', { class: 'stack' }, empty('불러오는 중입니다.'));
     busy(null, async () => box.replaceChildren(...accountPanels(await api('account'), box)));
-    return page('설정', null, null, connection(), planPanel(), box);
+    return page('설정', null, null, connection(), planPanel(), box, updates());
   },
   more: () => page('더보기', null, null, h('section', { class: 'j-panel' }, h('ul', { class: 'list' }, Object.entries(MORE).map(([k, t]) => h('li', {}, h('a', { class: 'go', href: '#' + k }, h('strong', {}, TABS[k]), h('span', { class: 'muted' }, t))))))),
 };
 
 /* ---------- 설정 ---------- */
+
+const updates = () => { const [now, ...old] = U.NOTES, note = v => v.parts.map(([name, list]) => [h('h3', { class: 'sub' }, name), h('ul', { class: 'how' }, list.map(t => h('li', {}, t)))]);
+  return panel(`버전 ${now.version}`, md(now.date), h('p', {}, h('strong', {}, now.title)), fold('update' + now.version, '달라진 점 보기', note(now)), old.map(v => fold('update' + v.version, `${v.version} ${v.title}`, note(v)))); };
 
 function connection() {
   const { token, sync } = S, paste = form('연결', (d, b) => send('token', d, '연결했습니다. 숫자를 받아 왔습니다.', b),
@@ -627,16 +704,23 @@ function aiPanel(a, again) {
   return panel('내 AI 연결', a.keys.length ? `${a.keys.length}곳 연결` : '쓰던 AI가 내 성적을 읽습니다',
     h('p', {}, '연결하면 ChatGPT나 Claude에게 "내 쓰레드에서 글감 찾아 줘"라고 물을 수 있습니다. 글 성적과 댓글, 뜨는 이슈를 읽고, 고른 글감을 여기에 담아 줍니다. 쓰레드에 올리거나 답글을 달 수는 없습니다.'),
     h('div', { class: 'row' }, '내 주소 ', h('code', {}, at), copy(at, 'ghost')),
-    a.keys.length > 0 && h('ul', { class: 'list tight' }, a.keys.map(k => h('li', { class: 'row between' }, h('span', {}, k.name, h('span', { class: 'muted' }, ` …${k.tail} · ${ago2(k.seen)}`)), button('끊기', 'ghost', e => confirm(`${k.name} 연결을 끊을까요? 그 AI는 더 읽지 못합니다.`) && busy(e.currentTarget, async () => { again(await api('key-delete', { id: k.id })); toast('연결을 끊었습니다.'); }))))),
+    a.keys.length > 0 && h('ul', { class: 'list tight' }, a.keys.map(k => h('li', { class: 'row between' }, h('span', {}, k.name, h('span', { class: 'muted' }, ` ${k.tail.length > 4 ? '로그인으로 연결' : '…' + k.tail} · ${ago2(k.seen)}`)), button('끊기', 'ghost', e => confirm(`${k.name} 연결을 끊을까요? 그 AI는 더 읽지 못합니다.`) && busy(e.currentTarget, async () => { again(await api('key-delete', { id: k.id })); toast('연결을 끊었습니다.'); }))))),
     h('p', { class: 'muted' }, '주소를 넣으면 이 사이트의 허락 화면이 열립니다. 허락하기를 누르면 끝입니다. 아래에서 쓰는 AI를 골라 주세요.'),
-    fold('ai-chatgpt', 'ChatGPT', steps(
+    fold('ai-chatgpt-app', 'ChatGPT 데스크톱 앱, Codex', steps(
+      ['앱의 Settings에서 MCP servers를 열고 Add server를 누릅니다.'],
+      ['이름은 threads, 방식은 Streamable HTTP를 고르고 주소에는 위의 내 주소를 넣습니다.'],
+      ['저장하고 Restart를 누릅니다. 목록에 Authenticate가 보이면 눌러 이 사이트에서 허락하기를 누릅니다.'],
+      ['대화창에 /mcp를 입력해 threads가 연결됐는지 보고 "글감 3개 찾아 줘"라고 말해 봅니다.'],
+      ['이 사이트가 업데이트되면 MCP servers에서 Restart를 눌러 새 도구를 받습니다.'])),
+    fold('ai-chatgpt', 'ChatGPT 웹', steps(
       ['컴퓨터의 웹 브라우저에서 ', ext('https://chatgpt.com/plugins', 'ChatGPT의 플러그인 화면'), '을 엽니다.'],
       ['더하기 단추를 누르고 Add custom MCP server를 고릅니다.'],
       ['이름은 쓰레드, Connection의 Server URL에는 위의 내 주소를 넣습니다.'],
       ['인증은 OAuth를 고릅니다. 아이디와 시크릿 칸이 보이면 비워 둡니다.'],
       ['안내를 읽고 I understand and want to continue, Create as a plugin을 차례로 누릅니다.'],
       ['만든 플러그인을 설치하고, 이 사이트가 열리면 허락하기를 누릅니다.'],
-      ['새 대화에서 @를 눌러 쓰레드를 고르고 "글감 3개 찾아 줘"라고 말해 봅니다.'])),
+      ['새 대화에서 @를 눌러 쓰레드를 고르고 "글감 3개 찾아 줘"라고 말해 봅니다.'],
+      ['이 사이트가 업데이트되면 플러그인 설정에서 Refresh를 눌러 새 도구를 받습니다.'])),
     fold('ai-how', 'Claude', steps(
       [ext('https://claude.ai/customize/connectors', 'Claude의 커넥터 화면'), '에서 추가(Add), 커스텀 커넥터 추가(Add custom connector)를 누릅니다.'],
       ['위의 내 주소를 넣고 계속(Continue)을 누릅니다. 로그인 방식(Sign-in method)은 OAuth입니다.'],
@@ -731,8 +815,8 @@ function render() {
 }
 addEventListener('hashchange', () => { if (S) { render(); scrollTo(0, 0); } });
 document.addEventListener('visibilitychange', () => { if (S && !document.hidden) freshen(); });
-Promise.all([import('/analytics.mjs'), import('/coach.mjs'), api('data')]).then(([a, c, d]) => {
-  A = a; C = c; absorb(d); rebuild(); loaded = clock();
+Promise.all([import('/analytics.mjs'), import('/coach.mjs'), import('/updates.mjs'), api('data')]).then(([a, c, u, d]) => {
+  A = a; C = c; U = u; absorb(d); rebuild(); loaded = clock();
   render();
   freshen();
 }).catch(e => $('#main').replaceChildren(h('div', { class: 'stack' }, empty(e.message), h('div', {}, button('다시 시도', 'secondary', () => location.reload())))));

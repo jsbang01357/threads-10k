@@ -57,6 +57,11 @@ CREATE TABLE IF NOT EXISTS outgoing(
   views INTEGER, likes INTEGER, at INTEGER,
   next INTEGER);        -- 다음에 잴 시각. 다 쟀으면 비운다
 CREATE INDEX IF NOT EXISTS outgoing_next ON outgoing(next) WHERE next IS NOT NULL;
+CREATE INDEX IF NOT EXISTS outgoing_ts ON outgoing(ts, id);  -- 전부 읽을 때 이어 읽는 차례
+CREATE INDEX IF NOT EXISTS outgoing_views ON outgoing(IFNULL(views,-1), id);  -- 조회수 차례로 읽을 때
+CREATE TABLE IF NOT EXISTS lost(id TEXT PRIMARY KEY, at INTEGER NOT NULL);  -- 쓰레드에서 더는 보이지 않는 내 댓글과 알게 된 시각
+CREATE TABLE IF NOT EXISTS mined(  -- 내 댓글에서 찾은 글감의 근거
+  idea_id INTEGER PRIMARY KEY, reply_ids TEXT NOT NULL DEFAULT '[]', format TEXT);
 
 -- 잠가 둔 토큰. 화면으로 내보내거나 백업에 넣지 않는다.
 CREATE TABLE IF NOT EXISTS vault(key TEXT PRIMARY KEY, value TEXT NOT NULL);

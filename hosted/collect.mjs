@@ -59,21 +59,41 @@ async function linkIdeas(db, posts) {
   }
 }
 
-async function posts(db, api, now) {
+/** 새 글은 늘 받고, 옛글은 한 번에 100개씩 거슬러 올라가며 채운다. 이미 쓴 이야기인지 보려면 옛글까지 있어야 한다. */
+async function posts(db, api, now, errors) {
   const seen = new Map((await db.prepare('SELECT id,text,ts,topic_tag,media_type,gone FROM posts').all()).results.map(p => [p.id, p]));
-  const { data = [] } = await api.get('v1.0/me/threads', { fields: POST, limit: 25 });
-  const got = data.filter(p => p.media_type !== 'REPOST_FACADE').map(p => ({ ...p, text: p.text || '', ts: stamp(p.timestamp) }));
-  const changed = got.filter(p => { const o = seen.get(p.id); return !o || o.gone || o.text !== p.text || (p.topic_tag ?? null) !== o.topic_tag || p.media_type !== o.media_type; });
+  const own = data => data.filter(p => p.media_type !== 'REPOST_FACADE').map(p => ({ ...p, text: p.text || '', ts: stamp(p.timestamp) }));
+  /** 처음 보거나 달라진 글만 담고, 그 글들을 돌려준다 */
+  const save = async got => {
+    const changed = got.filter(p => { const o = seen.get(p.id); return !o || o.gone || o.text !== p.text || (p.topic_tag ?? null) !== o.topic_tag || p.media_type !== o.media_type; });
+    if (changed.length) await db.batch(changed.map(p => db.prepare(`INSERT INTO posts(id,text,media_type,permalink,ts,topic_tag,is_quote) VALUES(?,?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET text=excluded.text, permalink=excluded.permalink, media_type=excluded.media_type, topic_tag=excluded.topic_tag, gone=NULL`)
+      .bind(p.id, p.text, p.media_type ?? null, p.permalink ?? null, p.ts, p.topic_tag ?? null, +!!p.is_quote_post)));
+    return changed;
+  };
+  const { data = [], paging } = await api.get('v1.0/me/threads', { fields: POST, limit: 25 }), got = own(data);
   // 받은 목록의 기간 안에 있어야 하는데 없으면 지운 글이다. 다시 나타나면 아래에서 되살린다.
   const since = Math.min(...data.map(p => stamp(p.timestamp))), ids = new Set(data.map(p => p.id));
   const gone = [...seen.values()].filter(o => !o.gone && o.ts > since && !ids.has(o.id));
   if (gone.length) await db.batch(gone.map(o => db.prepare('UPDATE posts SET gone=? WHERE id=?').bind(now, o.id)));
-  if (changed.length) {
-    await db.batch(changed.map(p => db.prepare(`INSERT INTO posts(id,text,media_type,permalink,ts,topic_tag,is_quote) VALUES(?,?,?,?,?,?,?)
-      ON CONFLICT(id) DO UPDATE SET text=excluded.text, permalink=excluded.permalink, media_type=excluded.media_type, topic_tag=excluded.topic_tag, gone=NULL`)
-      .bind(p.id, p.text, p.media_type ?? null, p.permalink ?? null, p.ts, p.topic_tag ?? null, +!!p.is_quote_post)));
-    await linkIdeas(db, changed);
+  const changed = await save(got);
+  if (changed.length) await linkIdeas(db, changed);
+
+  const was = await read(db, 'posts_back');  // 어디까지 거슬러 갔는지. 끝까지 가면 'done'
+  // 처음이거나, 한동안 끊겼다가 돌아와 최근 글이 모두 새것이면 최근 글 바로 뒤부터 거슬러 간다
+  let back = !was || (was === 'done' && got.length && got.every(p => !seen.has(p.id))) ? data.length && paging?.cursors?.after || 'done' : was;
+  if (back !== 'done') {
+    try {
+      const page = await api.get('v1.0/me/threads', { fields: POST, limit: 100, after: back }), after = page.paging?.cursors?.after;
+      await save(own(page.data || []));
+      back = page.data?.length && after && after !== back ? after : 'done';
+    } catch (e) {
+      if (fatal(e)) throw e;
+      if (e.code === 100) back = null;  // 이어 읽을 자리가 만료됐다. 다음에 처음부터 다시 간다.
+      errors.push('옛글을 받지 못했습니다: ' + e.message);
+    }
   }
+  if (back !== was) await write(db, 'posts_back', back).run();
 }
 
 async function measure(db, api, now, force, me, errors) {
@@ -137,19 +157,36 @@ async function outgoing(db, api, now, force) {
   const fields = 'id,text,permalink,timestamp,root_post';
   // 내 신분이 드러나는 말이 있는 답글을 따로 세어 견준다. 말은 설정에서 각자 정한다.
   const words = ((await read(db, 'plan'))?.identity ?? []).map(w => w.toLowerCase()), who = text => words.some(w => text.toLowerCase().includes(w));
-  const save = data => data.length && db.batch(data.map(r => {
+  /** 새로 담은 개수를 돌려준다. 이미 있는 것은 그대로 둔다. */
+  const save = async data => data.length ? (await db.batch(data.map(r => {
     const text = r.text || '', ts = stamp(r.timestamp);
     return db.prepare('INSERT OR IGNORE INTO outgoing(id,ts,text,permalink,post_id,len,who,next) VALUES(?,?,?,?,?,?,?,?)')
       .bind(r.id, ts, text, r.permalink ?? null, r.root_post?.id ?? null, [...text].length, +who(text), later(ts, now) ?? now);
-  }));
-  const { data = [] } = await api.get('v1.0/me/replies', { fields, limit: 50 });
-  await save(data);
-  const back = await read(db, 'replies_back');  // 어디까지 거슬러 갔는지. 끝까지 가면 'done'
-  if (back !== 'done') {
-    const page = await api.get('v1.0/me/replies', { fields, limit: 100, ...(back ? { after: back } : {}) });
-    await save(page.data || []);
-    const after = page.paging?.cursors?.after;
-    await write(db, 'replies_back', page.data?.length && after && after !== back ? after : 'done').run();
+  }))).filter(r => r.meta.changes).length : 0;
+  const { data = [], paging } = await api.get('v1.0/me/replies', { fields, limit: 50 });
+  const added = await save(data);
+  if (data.length) {
+    // 받은 목록의 기간 안에 있어야 하는데 없으면 지웠거나 볼 수 없게 된 댓글이다. 다시 나타나면 되살린다.
+    const ids = JSON.stringify(data.map(r => r.id)), since = Math.min(...data.map(r => stamp(r.timestamp)));
+    await db.batch([db.prepare('INSERT OR IGNORE INTO lost(id,at) SELECT id,? FROM outgoing WHERE ts>? AND id NOT IN (SELECT value FROM json_each(?))').bind(now, since, ids),
+      db.prepare('DELETE FROM lost WHERE id IN (SELECT value FROM json_each(?))').bind(ids)]);
+  }
+  let back = await read(db, 'replies_back'), gap = await read(db, 'replies_gap');  // 어디까지 거슬러 갔는지. 끝까지 가면 'done'
+  // 다 받은 뒤 한동안 끊겼다가 돌아오면, 최근 50개가 모두 새것이다. 아는 댓글이 나올 때까지 다시 거슬러 간다.
+  if (back === 'done' && added && added === data.length && paging?.cursors?.after) {
+    back = paging.cursors.after; gap = true;
+    await db.batch([write(db, 'replies_back', back), write(db, 'replies_gap', true)]);
+  }
+  for (let k = 0; back !== 'done' && k < 3 && (!k || api.left > 12); k++) {
+    let page;
+    try { page = await api.get('v1.0/me/replies', { fields, limit: 100, ...(back ? { after: back } : {}) }); } catch (e) {
+      if (!back || fatal(e) || e.code !== 100) throw e;
+      await write(db, 'replies_back', null).run();  // 이어 읽을 자리가 만료됐다. 처음부터 다시 간다. 이미 받은 것은 겹쳐 담기지 않는다.
+      break;
+    }
+    const list = page.data || [], fresh = await save(list), after = page.paging?.cursors?.after;
+    back = list.length && after && after !== back && !(gap && !fresh) ? after : 'done';
+    await db.batch([write(db, 'replies_back', back), ...(back === 'done' ? [write(db, 'replies_gap', false)] : [])]);
   }
   const { results } = await db.prepare('SELECT id,ts FROM outgoing WHERE next<=? ORDER BY next DESC LIMIT ?').bind(now, Math.max(0, force ? 5 : api.left - 2)).all();
   const updates = [];
@@ -160,7 +197,8 @@ async function outgoing(db, api, now, force) {
         updates.push(db.prepare('UPDATE outgoing SET views=COALESCE(?,views), likes=COALESCE(?,likes), at=?, next=? WHERE id=?').bind(m.views ?? null, m.likes ?? null, now, later(r.ts, now), r.id));
       } catch (e) {
         if (fatal(e)) throw e;
-        updates.push(db.prepare('UPDATE outgoing SET next=NULL WHERE id=?').bind(r.id));  // 지운 답글은 다시 묻지 않는다
+        // 지운 답글은 다시 묻지 않는다. 잠깐 연결이 끊긴 것이면 하루 뒤에 다시 잰다.
+        updates.push(db.prepare('UPDATE outgoing SET next=? WHERE id=?').bind(e.code === 100 || e.status === 404 ? null : now + DAY, r.id));
       }
     }));
   }
@@ -189,7 +227,7 @@ export async function collect(env, now, force = false) {
       errors.push('토큰 기간을 늘리지 못했습니다: ' + e.message);  // 아직 쓸 수 있는 토큰이면 수집은 계속한다
     }
     const me = await read(db, 'username');
-    await posts(db, api, now);
+    await posts(db, api, now, errors);
     done = await measure(db, api, now, force, me, errors);
     await account(db, api, now, force);
     await outgoing(db, api, now, force);

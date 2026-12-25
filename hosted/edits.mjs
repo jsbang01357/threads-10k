@@ -52,6 +52,15 @@ const PLAN = {
   topics: v => { const t = words(v, 40); if (!t.length) throw new Bad('소재를 하나 이상 적어 주세요.'); return t; },
 };
 
+/** 글감의 근거가 된 내 댓글. 실제로 있는 것만 받는다. */
+async function origin(db, v) {
+  if (v == null) return [];
+  const ids = [...new Set((Array.isArray(v) ? v : [v]).map(String))];
+  if (ids.length > 30) throw new Bad('원본 댓글은 30개까지 적을 수 있습니다.');
+  const known = new Set((await db.prepare('SELECT id FROM outgoing WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(ids)).all()).results.map(r => r.id)), wrong = ids.filter(i => !known.has(i));
+  if (wrong.length) throw new Bad(`내 댓글에 없는 id입니다: ${wrong.slice(0, 3).join(', ').slice(0, 80)}`);
+  return ids;
+}
 /** 메모 앞에 적힌 '16시'만 바꾼다 */
 const timed = (reason, hour) => [hour != null && hour + '시', (reason || '').replace(/^\d+시( · )?/, '')].filter(Boolean).join(' · ') || null;
 
@@ -86,8 +95,11 @@ export async function act(db, name, d, now) {
       const title = required(d.title, 200), body = text(d.body) || '', kind = await topic(), due = date(d.due), hour = number(d.hour);
       if (hour > 23) throw new Bad('올릴 시각을 확인해 주세요.');
       if (!d.id) {
-        await run('INSERT INTO ideas(title,body,topic,due,reason,source,created) VALUES(?,?,?,?,?,?,?)', title, body, kind, due, timed(text(d.reason, 500), hour), text(d.source, 40) || '직접', now);
-        return ['ideas'];
+        const from = await origin(db, d.reply_ids), format = text(d.format, 40);
+        const made = db.prepare('INSERT INTO ideas(title,body,topic,due,reason,source,created) VALUES(?,?,?,?,?,?,?)').bind(title, body, kind, due, timed(text(d.reason, 500), hour), text(d.source, 40) || '직접', now);
+        // 글감과 근거를 함께 담거나 둘 다 담지 않는다
+        await db.batch(from.length || format ? [made, db.prepare('INSERT INTO mined(idea_id,reply_ids,format) SELECT MAX(id),?,? FROM ideas').bind(JSON.stringify(from), format)] : [made]);
+        return ['ideas', 'mined'];
       }
       const id = number(d.id), status = choice(d.status, ['대기', '사용함', '보류']) || '대기';
       const reason = await db.prepare('SELECT reason FROM ideas WHERE id=?').bind(id).first('reason');

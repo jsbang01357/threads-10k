@@ -170,6 +170,40 @@ test('키 칸이 없는 AI는 허락 화면을 거쳐 연결하고, 끊으면 �
   assert.deepEqual([cut.status, /error="invalid_token"/.test(cut.headers.get('WWW-Authenticate'))], [401, true]);
 });
 
+test('로그인으로 연결한 이용권은 하루 뒤 끝나고, 갱신표로 이어 쓰고, 옛 갱신표가 다시 오면 끊는다', async t => {
+  const env = setup(), owner = await enter(env), { client_id } = (await signUp(env)).data, start = Math.floor(Date.now() / 60000) * 60000;
+  t.mock.timers.enable({ apis: ['Date'], now: start });
+  const at = s => t.mock.timers.setTime(start + s * 1000), works = async token => (await rpc(env, token, 'tools/list')).status === 200, count = () => env.DB.raw.prepare('SELECT COUNT(*) AS n FROM keys').get().n;
+  const connect = async () => (await swap(env, { client_id, code: new URL((await allow(env, owner, wish(client_id, { state: String(Math.random()) }), true)).data.to).searchParams.get('code') })).data;
+  const renew = (refresh_token, more = {}) => swap(env, { grant_type: 'refresh_token', client_id, refresh_token, ...more });
+  const a = await connect();
+  assert.deepEqual([a.expires_in, await works(a.access_token), await works(a.refresh_token), await works('man_' + a.refresh_token.slice(4, 47))], [86400, true, false, false]);  // 갱신표로는 읽지 못한다
+  assert.ok(!JSON.stringify(env.DB.raw.prepare('SELECT * FROM keys').all()).includes(a.refresh_token.slice(4)));
+  assert.equal(await works(a.access_token.slice(0, -3) + 'abc'), false);
+  // 다른 사이트에서는 쓸 수 없다
+  const away = await worker.fetch(new Request('https://other.test/mcp', { method: 'POST', headers: { Authorization: 'Bearer ' + a.access_token }, body: '{}' }), env);
+  assert.equal(away.status, 401);
+  at(86400 + 60);
+  assert.equal(await works(a.access_token), false);
+  const stranger = (await signUp(env, { client_name: '다른 앱' })).data.client_id;
+  for (const [more, why] of [[{ client_id: stranger }, 'invalid_grant'], [{ resource: 'https://evil.test/mcp' }, 'invalid_target'], [{ refresh_token: a.refresh_token.slice(0, -2) + 'aa' }, 'invalid_grant'], [{ refresh_token: a.access_token }, 'invalid_grant']]) assert.equal((await renew(a.refresh_token, more)).data.error, why);
+  const b = (await renew(a.refresh_token)).data;
+  assert.deepEqual([await works(b.access_token), b.refresh_token !== a.refresh_token, count()], [true, true, 1]);
+  assert.equal((await renew(a.refresh_token)).data.refresh_token, b.refresh_token);  // 곧바로 다시 물으면 같은 답
+  at(86400 + 600);
+  assert.equal((await renew(a.refresh_token)).data.error, 'invalid_grant');  // 늦게 온 옛 갱신표
+  assert.deepEqual([await works(b.access_token), (await renew(b.refresh_token)).status, count()], [false, 400, 0]);
+  // 90일 동안 쓰지 않으면 끝난다. 직접 만든 키는 그대로다.
+  const c = await connect(), { key } = (await call(env, '/api/key', {}, { cookie: owner })).data;
+  at(92 * D);
+  assert.equal((await renew(c.refresh_token)).data.error, 'invalid_grant');
+  assert.deepEqual([await works(key), count()], [true, 1]);
+  // 끊으면 이용권도 갱신표도 바로 막힌다
+  const cookie = await enter(env), d = (await swap(env, { client_id, code: new URL((await allow(env, cookie, wish(client_id), true)).data.to).searchParams.get('code') })).data, { keys } = (await get(env, 'account', cookie)).data;
+  await call(env, '/api/key-delete', { id: keys.find(k => k.name === 'ChatGPT').id }, { cookie });
+  assert.deepEqual([await works(d.access_token), (await renew(d.refresh_token)).status, await works(key)], [false, 400, true]);
+});
+
 test('수상한 연결 신청은 다른 곳으로 보내지 않고 멈춘다', async () => {
   const env = setup(), owner = await enter(env), { client_id } = (await signUp(env)).data;
   for (const uri of ['http://evil.test/', 'javascript:alert(1)', 'data:text/html,x', 'https://a:b@evil.test/', 'https://evil.test/#x', '/x', 5]) assert.equal((await signUp(env, { redirect_uris: [uri] })).status, 400, String(uri));
@@ -233,8 +267,9 @@ test('AI가 부르는 도구는 그 사람의 기록만 읽고, 글감만 담는
   raw.prepare('INSERT INTO posts(id,text,ts,media_type) VALUES(?,?,?,?)').run('p', '주인만 아는 글', now - 5 * D, 'TEXT_POST');
   raw.prepare('INSERT INTO snapshots(post_id,at,views,replies) VALUES(?,?,?,?)').run('p', now - D, 5000, 1);
   raw.prepare('INSERT INTO replies(id,post_id,parent_id,username,text,ts) VALUES(?,?,?,?,?,?)').run('r', 'p', 'p', 'lee', '이건 어떻게 하셨어요?', now - H);
+  raw.prepare('INSERT INTO outgoing(id,ts,text,len) VALUES(?,?,?,?)').run('p', now - H, '내가 단 댓글', 7);
   for (const { name } of (await rpc(env, a, 'tools/list')).data.result.tools) {
-    const r = await use(a, name, { id: 'p', text: '초안', title: '제목' });
+    const r = await use(a, name, { id: 'p', text: '초안', title: '제목', query: '글', texts: ['초안'] });
     assert.ok(!r.data.result.isError, name + r.text);
   }
   assert.equal(said(await use(a, 'list_posts', { sort: 'views' })).글[0].글, '주인만 아는 글');

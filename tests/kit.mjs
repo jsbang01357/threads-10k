@@ -72,7 +72,10 @@ export function threads(over = {}) {
     if (err) return Response.json({ error: { message: err.message, code: err.code } }, { status: err.status });
     const id = path.split('/')[1];
     if (path === 'v1.0/me') return Response.json({ id: '1', username: t.user });
-    if (path === 'v1.0/me/threads') return Response.json({ data: t.posts.map(p => ({ media_type: 'TEXT_POST', permalink: 'https://www.threads.com/@me/post/' + p.id, ...p, timestamp: iso(p.ts) })) });
+    if (path === 'v1.0/me/threads') {
+      const from = +(q.get('after') || 0), to = from + +q.get('limit');
+      return Response.json({ ...(to < t.posts.length && { paging: { cursors: { after: String(to) } } }), data: t.posts.slice(from, to).map(p => ({ media_type: 'TEXT_POST', permalink: 'https://www.threads.com/@me/post/' + p.id, ...p, timestamp: iso(p.ts) })) });
+    }
     if (path === 'v1.0/me/threads_insights') return Response.json({ data: q.get('metric') === 'views' ? [{ name: 'views', values: Object.entries(t.daily || {}).map(([d, value]) => ({ value, end_time: d + 'T08:00:00+0000' })) }] : [{ name: 'followers_count', total_value: { value: t.followers } }] });
     if (path === 'v1.0/me/replies') {
       const from = +(q.get('after') || 0), size = +q.get('limit'), page = t.replies.slice(from, from + size);

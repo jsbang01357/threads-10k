@@ -168,22 +168,37 @@ export async function accept(req, env, d, now) {
 
 /** 그사이 나간 사람이 아닌지 */
 export const known = async (env, person) => person === OWNER || !!await one(env, 'SELECT 1 AS yes FROM people WHERE id=?', person);
-/** AI가 쓰는 접속 키 */
-export async function countKeys(env, me) {
+/** 고치지 못하게 서명해서 들려 보낸다 */
+export async function pack(env, use, data) {
+  const body = b64(bytes(JSON.stringify(data)));
+  return `${body}.${await sign(env, `${use} ${body}`)}`;
+}
+export async function open(env, use, text) {
+  const [body, mark, more] = String(text ?? '').split('.');
+  if (!body || !mark || more != null || !await same(mark, await sign(env, `${use} ${body}`))) return null;
+  return JSON.parse(new TextDecoder().decode(unb64(body)));
+}
+
+/** AI가 쓰는 접속 키. 로그인 창으로 연결한 것은 tail이 네 글자보다 길고, 90일 동안 쓰지 않으면 지운다. */
+export const IDLE = 90 * DAY;
+export async function countKeys(env, me, now) {
+  await run(env, 'DELETE FROM keys WHERE person=? AND length(tail)>4 AND MAX(created,IFNULL(seen,0))<?', me.person, now - IDLE).run();
   const { n } = await one(env, 'SELECT COUNT(*) AS n FROM keys WHERE person=?', me.person);
   if (n >= 10) throw new Bad('키는 10개까지 만들 수 있습니다. 설정에서 안 쓰는 키를 지워 주세요.');
 }
-export async function makeKey(env, me, d, now, key = 'man_' + random(32)) {
-  await countKeys(env, me);
-  const { meta } = await run(env, 'INSERT OR IGNORE INTO keys(hash,person,name,tail,created) VALUES(?,?,?,?,?)', await mark(key), me.person, String(d.name ?? '').trim().slice(0, 40) || '내 AI', key.slice(-4), now).run();
+export async function makeKey(env, me, d, now, key = 'man_' + random(32), tail = key.slice(-4)) {
+  await countKeys(env, me, now);
+  const { meta } = await run(env, 'INSERT OR IGNORE INTO keys(hash,person,name,tail,created) VALUES(?,?,?,?,?)', await mark(key), me.person, String(d.name ?? '').trim().slice(0, 40) || '내 AI', tail, now).run();
   if (!meta.changes) throw new Bad('이미 쓴 연결입니다. 처음부터 다시 해 주세요.');
   return key;
 }
 export const dropKey = (env, me, d) => run(env, 'DELETE FROM keys WHERE person=? AND hash=?', me.person, String(d.id ?? '')).run();
 export async function keyOwner(req, env, now) {
-  const key = (req.headers.get('Authorization') || req.headers.get('X-API-Key') || '').match(/^(?:Bearer )?(man_[\w-]{43})$/i)?.[1];
-  if (!key) return null;
-  const hash = await mark(key), row = await one(env, 'SELECT person,seen FROM keys WHERE hash=?', hash);
+  const [, key, pass] = (req.headers.get('Authorization') || req.headers.get('X-API-Key') || '').match(/^(?:Bearer )?(?:(man_[\w-]{43})|tmp_([\w-]+\.[\w-]+))$/i) || [];
+  // 로그인으로 연결한 앱은 하루짜리 이용권을 보낸다. 이 사이트에서 이 주소로 내준 것이고, 연결이 남아 있어야 한다.
+  const t = pass && await open(env, 'access', pass);
+  if (!key && !(t && now < t.until && t.at === new URL(req.url).origin + '/mcp')) return null;
+  const hash = key ? await mark(key) : t.key, row = await one(env, 'SELECT person,seen FROM keys WHERE hash=?', hash);
   if (row && now - (row.seen ?? 0) > 3600) await env.DB.batch([run(env, 'UPDATE keys SET seen=? WHERE hash=?', now, hash), run(env, 'UPDATE people SET seen=? WHERE id=?', now, row.person)]);
   return row?.person ?? null;
 }

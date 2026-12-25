@@ -6,12 +6,19 @@ const round = (v, k = 0) => v == null || !Number.isFinite(v) ? null : Math.round
 const num = v => Number(v).toLocaleString('ko-KR');
 
 /** 띄어쓰기를 뺀 두 글이 얼마나 같은지(0~1). 이어진 두 글자 묶음을 센다. */
-export function alike(a, b) {
-  const pairs = t => { const s = (t || '').replace(/\s+/g, ''), m = new Map(); for (let i = 0; i < s.length - 1; i++) m.set(s.slice(i, i + 2), (m.get(s.slice(i, i + 2)) || 0) + 1); return m; };
-  const x = pairs(a), y = pairs(b), all = sum([...x.values()]) + sum([...y.values()]);
+export const alike = (a, b) => near(bag(a), bag(b)).same;
+/** 이어진 두 글자 묶음. 여러 글과 견줄 때 한 번만 만들어 쓴다. */
+export function bag(t) {
+  const s = (t || '').replace(/\s+/g, ''), m = new Map(), n = Math.max(0, s.length - 1);
+  for (let i = 0; i < n; i++) { const k = s.slice(i, i + 2); m.set(k, (m.get(k) || 0) + 1); }
+  return { m, n };
+}
+/** same은 두 글이 같은 정도, inside는 짧은 쪽이 긴 쪽에 들어 있는 정도 */
+export function near(x, y) {
+  if (x.n > y.n) [x, y] = [y, x];
   let both = 0;
-  for (const [k, n] of x) both += Math.min(n, y.get(k) || 0);
-  return all ? 2 * both / all : 0;
+  for (const [k, n] of x.m) both += Math.min(n, y.m.get(k) || 0);
+  return { same: x.n + y.n ? 2 * both / (x.n + y.n) : 0, inside: x.n ? both / x.n : 0 };
 }
 
 /* 댓글: 물어본 댓글이 먼저고, 이모지나 짧은 인사, 링크를 건 홍보는 답할 일로 세지 않는다 */
