@@ -614,6 +614,7 @@ function planPanel() {
 }
 const ago2 = t => t ? ago(t) + '에 씀' : '아직 안 씀';
 const once = (title, value, ...kids) => dialog(title, h('p', { class: 'pre draft' }, value), h('div', { class: 'j-actions' }, copy(value, '')), kids);
+const steps = (...list) => h('ol', { class: 'how' }, list.map(kids => h('li', {}, kids)));
 /** 내 AI가 기록을 읽는 길 */
 function aiPanel(a, again) {
   const at = location.origin + '/mcp';
@@ -623,17 +624,34 @@ function aiPanel(a, again) {
     once('새 접속 키', r.key, callout('warn', '지금 복사해 두세요', '창을 닫으면 다시 볼 수 없습니다. 이 키를 가진 사람은 내 기록을 읽을 수 있으니 남에게 보내지 마세요.'),
       fold('claude-code', 'Claude Code에서 쓰려면', h('p', { class: 'pre draft' }, `claude mcp add --transport http threads ${at} --header "Authorization: Bearer ${r.key}"`), copy(`claude mcp add --transport http threads ${at} --header "Authorization: Bearer ${r.key}"`)));
   });
-  return panel('내 AI 연결', a.keys.length ? `키 ${a.keys.length}개` : '쓰던 AI가 내 성적을 읽습니다',
-    h('p', {}, '연결하면 Claude에게 "내 쓰레드에서 글감 찾아 줘"라고 물을 수 있습니다. 글 성적과 댓글, 뜨는 이슈를 읽고, 고른 글감을 여기에 담아 줍니다. 쓰레드에 올리거나 답글을 달 수는 없습니다.'),
-    a.keys.length > 0 && h('ul', { class: 'list tight' }, a.keys.map(k => h('li', { class: 'row between' }, h('span', {}, k.name, h('span', { class: 'muted' }, ` …${k.tail} · ${ago2(k.seen)}`)), button('지우기', 'ghost', e => confirm(`${k.name} 키를 지울까요? 이 키를 쓰던 AI는 더 읽지 못합니다.`) && busy(e.currentTarget, async () => { again(await api('key-delete', { id: k.id })); toast('키를 지웠습니다.'); }))))),
-    form('접속 키 만들기', make, field('어디에 쓸 키인지', 'name', { placeholder: 'Claude', maxlength: 40 })),
-    fold('ai-how', 'Claude에 넣는 법', h('ol', { class: 'how' },
-      h('li', {}, '위에서 접속 키를 만들어 복사합니다.'),
-      h('li', {}, ext('https://claude.ai/customize/connectors', 'Claude의 커넥터 화면'), '에서 추가, 커스텀 커넥터 추가(Add custom connector)를 누릅니다.'),
-      h('li', {}, '주소에 ', h('code', {}, at), ' 를 넣습니다. ', copy(at, 'ghost')),
-      h('li', {}, '로그인 방식(Sign-in method)은 API key, 보내는 방식(Send as)은 Authorization: Bearer를 고르고 키를 붙여 넣습니다.'),
-      h('li', {}, '새 대화에서 "내 쓰레드에서 글감 3개 찾아 줘"라고 말해 봅니다.')),
-      h('p', { class: 'muted' }, 'AI가 읽은 내용은 그 AI 회사로 전해집니다. ChatGPT는 이 방식의 키를 받지 않아 아직 쓸 수 없습니다.')));
+  return panel('내 AI 연결', a.keys.length ? `${a.keys.length}곳 연결` : '쓰던 AI가 내 성적을 읽습니다',
+    h('p', {}, '연결하면 ChatGPT나 Claude에게 "내 쓰레드에서 글감 찾아 줘"라고 물을 수 있습니다. 글 성적과 댓글, 뜨는 이슈를 읽고, 고른 글감을 여기에 담아 줍니다. 쓰레드에 올리거나 답글을 달 수는 없습니다.'),
+    h('div', { class: 'row' }, '내 주소 ', h('code', {}, at), copy(at, 'ghost')),
+    a.keys.length > 0 && h('ul', { class: 'list tight' }, a.keys.map(k => h('li', { class: 'row between' }, h('span', {}, k.name, h('span', { class: 'muted' }, ` …${k.tail} · ${ago2(k.seen)}`)), button('끊기', 'ghost', e => confirm(`${k.name} 연결을 끊을까요? 그 AI는 더 읽지 못합니다.`) && busy(e.currentTarget, async () => { again(await api('key-delete', { id: k.id })); toast('연결을 끊었습니다.'); }))))),
+    h('p', { class: 'muted' }, '주소를 넣으면 이 사이트의 허락 화면이 열립니다. 허락하기를 누르면 끝입니다. 아래에서 쓰는 AI를 골라 주세요.'),
+    fold('ai-chatgpt', 'ChatGPT', steps(
+      ['컴퓨터의 웹 브라우저에서 ', ext('https://chatgpt.com/plugins', 'ChatGPT의 플러그인 화면'), '을 엽니다.'],
+      ['더하기 단추를 누르고 Add custom MCP server를 고릅니다.'],
+      ['이름은 쓰레드, Connection의 Server URL에는 위의 내 주소를 넣습니다.'],
+      ['인증은 OAuth를 고릅니다. 아이디와 시크릿 칸이 보이면 비워 둡니다.'],
+      ['안내를 읽고 I understand and want to continue, Create as a plugin을 차례로 누릅니다.'],
+      ['만든 플러그인을 설치하고, 이 사이트가 열리면 허락하기를 누릅니다.'],
+      ['새 대화에서 @를 눌러 쓰레드를 고르고 "글감 3개 찾아 줘"라고 말해 봅니다.'])),
+    fold('ai-how', 'Claude', steps(
+      [ext('https://claude.ai/customize/connectors', 'Claude의 커넥터 화면'), '에서 추가(Add), 커스텀 커넥터 추가(Add custom connector)를 누릅니다.'],
+      ['위의 내 주소를 넣고 계속(Continue)을 누릅니다. 로그인 방식(Sign-in method)은 OAuth입니다.'],
+      ['추가한 뒤 연결(Connect)을 누르고, 이 사이트가 열리면 허락하기를 누릅니다.'],
+      ['새 대화에서 "내 쓰레드에서 글감 3개 찾아 줘"라고 말해 봅니다.'])),
+    fold('ai-more', '다른 AI', h('ul', { class: 'how' },
+      h('li', {}, 'Perplexity: Plugins, Add custom, Add MCP connector, Remote를 차례로 누르고 주소를 넣습니다. Advanced의 Authentication은 OAuth입니다.'),
+      h('li', {}, 'Mistral: Connectors, Add Connector, Custom MCP Connector를 차례로 누르고 주소를 넣습니다.'),
+      h('li', {}, 'Grok: ', ext('https://grok.com/connectors', '커넥터 화면'), '에서 New Connector, Custom을 누르고 주소를 넣습니다.'),
+      ...[['Claude Code', `claude mcp add --transport http threads ${at}`, 'claude mcp login threads'], ['Codex', `codex mcp add threads --url ${at}`, 'codex mcp login threads'], ['Gemini CLI', `gemini mcp add --transport http threads ${at}`, '/mcp auth threads']].map(([name, ...lines]) =>
+        h('li', {}, `${name}: ${name === 'Gemini CLI' ? '첫 줄은 터미널에, 둘째 줄은 Gemini 안에' : '아래 두 줄을 터미널에 차례로'} 넣습니다.`, lines.map(t => h('div', { class: 'row' }, h('code', {}, t), copy(t, 'ghost')))))),
+      h('p', { class: 'muted' }, '원격 MCP 서버와 OAuth를 받는 다른 앱도 같은 주소로 연결합니다.')),
+    fold('ai-key', '로그인 창이 없는 앱은 접속 키로', h('p', {}, '앱이 키를 달라고 하면 여기서 만들어 붙여 넣습니다. 보내는 방식은 Authorization: Bearer입니다.'),
+      form('접속 키 만들기', make, field('어디에 쓸 키인지', 'name', { placeholder: '내 AI', maxlength: 40 }))),
+    h('p', { class: 'muted' }, 'AI가 읽은 내용은 그 AI 회사로 전해집니다.'));
 }
 /** 이 기기의 알림. 아이폰은 홈 화면에 추가한 앱에서만 켤 수 있다. */
 function pushPanel() {

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AI 연결 · 쓰레드 1만</title>
+<link rel="icon" href="/icon-180.png">
+<link rel="stylesheet" href="/jds.css">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main class="gate">
+  <form class="j-panel j-form" id="allow">
+    <h1><img src="/icon-180.png" alt="" width="56" height="56"><span>AI 연결</span></h1>
+    <div id="ask" class="stack" hidden>
+      <p><strong id="name"></strong>에서 내 쓰레드 기록을 보려고 합니다.</p>
+      <ul class="how">
+        <li>글과 성적, 받은 댓글, 글감을 읽습니다</li>
+        <li>글감을 담을 수 있습니다</li>
+        <li>쓰레드에 글을 올리거나 답글을 달지는 못합니다</li>
+      </ul>
+      <p>허락하면 이곳으로 돌아갑니다: <strong id="where"></strong></p>
+      <p class="muted">읽은 내용은 그 AI를 만든 회사로 전해집니다. 앱 이름은 그 앱이 스스로 적은 것이니 돌아갈 곳을 함께 확인해 주세요. 내가 방금 시작한 연결이 아니면 거절하세요.</p>
+    </div>
+    <p class="j-field__error" id="error" role="alert" hidden></p>
+    <div class="j-actions" id="choice" hidden><button class="j-btn" value="yes">허락하기</button><button class="j-btn j-btn--ghost" value="no">거절</button></div>
+    <p class="muted" id="after" hidden>연결은 이 사이트의 설정에서 언제든 끊을 수 있습니다. <a href="/#settings">설정 열기</a></p>
+  </form>
+</main>
+<script src="/allow.js"></script>
+</body>
+</html>

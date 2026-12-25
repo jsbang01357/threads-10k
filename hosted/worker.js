@@ -1,5 +1,6 @@
 /** 로그인한 사람에게 화면과 자기 기록만 준다. 사람마다 따로 보관하는 일은 home.mjs가 맡는다. */
 import { Bad, OWNER, accept, account, change, confirm, dropKey, erase, everyone, invite, login, logout, makeKey, peek, session } from './auth.mjs';
+import { ask as allow, exchange, guidebook, register } from './allow.mjs';
 import { ApiError } from './collect.mjs';
 import { ask } from './home.mjs';
 import { finish, ready, start } from './link.mjs';
@@ -23,9 +24,11 @@ const OPEN = new Set(['/login', '/login.js', '/sw.js', '/jds.css', '/app.css', '
 const json = (body, status = 200, extra = {}) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...HEADERS, ...extra } });
 
 async function page(req, env, url, now) {
-  if (url.pathname.startsWith('/.well-known/')) return json({ error: '찾을 수 없습니다.' }, 404);
+  if (url.pathname.startsWith('/.well-known/')) { const book = guidebook(url); return json(book || { error: '찾을 수 없습니다.' }, book ? 200 : 404); }
   if (!OPEN.has(url.pathname) && !await session(req, env, now)) {
-    return url.pathname === '/' ? new Response(null, { status: 302, headers: { ...HEADERS, Location: '/login' } })
+    // AI를 연결하다가 온 사람은 로그인한 뒤 허락 화면으로 돌아온다
+    const to = { '/': '/login', '/allow': '/login?to=' + encodeURIComponent('/allow' + url.search) }[url.pathname];
+    return to ? new Response(null, { status: 302, headers: { ...HEADERS, Location: to } })
       : new Response('로그인이 필요합니다.', { status: 401, headers: HEADERS });
   }
   const file = await env.ASSETS.fetch(req), res = new Response(file.body, file);
@@ -69,6 +72,7 @@ async function api(req, env, url, now) {
     case 'logout': return json({}, 200, { 'Set-Cookie': await logout(env, me) });
     case 'logout-others': await logout(env, me, true); return mine();
     case 'account': await change(req, env, me, d, now); return mine();
+    case 'allow': return json(await allow(env, me, d, url, now));
     case 'key': return json({ key: await makeKey(env, me, d, now), account: await account(env, me) });
     case 'key-delete': await dropKey(env, me, d); return mine();
     case 'invite': owner(); return json({ ...await invite(env, d, now), account: await account(env, me) });
@@ -93,6 +97,14 @@ async function api(req, env, url, now) {
   }
 }
 
+/** AI 앱이 직접 부르는 주소. 쿠키를 보지 않는다. */
+async function oauth(req, env, url, now) {
+  const job = { '/oauth/register': register, '/oauth/token': exchange }[url.pathname];
+  if (!job || req.method !== 'POST') return json({ error: 'invalid_request' }, job ? 405 : 404);
+  const { status, body } = await job(req, env, now);
+  return json(body, status);
+}
+
 /** 쓰레드 공식 로그인 창을 오가는 길 */
 async function link(req, env, url, now) {
   const me = await session(req, env, now), go = to => new Response(null, { status: 302, headers: { ...HEADERS, Location: to } });
@@ -115,7 +127,7 @@ export default {
     const url = new URL(req.url), now = Math.floor(Date.now() / 1000), at = url.pathname;
     if (url.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(url.hostname)) return Response.redirect(url.href.replace(/^http:/, 'https:'), 301);
     try {
-      return await (at === '/mcp' ? mcp : at.startsWith('/api/') ? api : at === '/connect' || at.startsWith('/connect/') ? link : page)(req, env, url, now);
+      return await (at === '/mcp' ? mcp : at.startsWith('/api/') ? api : at.startsWith('/oauth/') ? oauth : at === '/connect' || at.startsWith('/connect/') ? link : page)(req, env, url, now);
     } catch (e) {
       if (e instanceof Bad) return json({ error: e.message }, e.status);
       console.error(e?.stack || e);

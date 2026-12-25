@@ -2,6 +2,8 @@
 const $ = id => document.getElementById(id);
 // 초대나 비밀번호를 새로 정하는 주소에는 일회용 코드가 붙어 있다. 주소의 # 뒤는 서버 기록에 남지 않는다.
 const code = location.hash.slice(1);
+// AI를 연결하다가 온 사람은 허락 화면으로 돌아간다. 다른 주소로는 보내지 않는다.
+const to = new URLSearchParams(location.search).get('to'), next = to?.startsWith('/allow?') ? to : '/';
 const fail = text => { $('error').textContent = text; $('error').hidden = false; };
 const post = async (path, body) => {
   const r = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), d = await r.json();
@@ -26,7 +28,7 @@ $('login').addEventListener('submit', async e => {
   $('go').setAttribute('aria-busy', 'true');
   try {
     await post(code ? 'accept' : 'login', { code, name: $('name').value, password: $('password').value });
-    return location.replace('/');
+    return location.replace(next);
   } catch (e) { fail(why(e)); }
   $('go').disabled = false;
   $('go').removeAttribute('aria-busy');

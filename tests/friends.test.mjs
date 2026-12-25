@@ -1,6 +1,7 @@
 // 친구, 내 AI 연결, 쓰레드 로그인, 뜨는 이슈, 도달 계산
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { D, H, NOW, call, enter, setup, local, threads, using, worker } from './kit.mjs';
 import { unseal } from '../hosted/auth.mjs';
 
@@ -110,7 +111,7 @@ test('AI는 접속 키가 있어야 읽고, 키를 지우면 바로 막힌다', 
   assert.ok(!JSON.stringify(env.DB.raw.prepare('SELECT * FROM keys').all()).includes(made.key));
   assert.ok(!(await get(env, 'account', owner)).text.includes(made.key));
   const none = await rpc(env, null, 'tools/list');
-  assert.deepEqual([none.status, none.headers.get('WWW-Authenticate')], [401, 'Bearer']);
+  assert.deepEqual([none.status, none.headers.get('WWW-Authenticate')], [401, 'Bearer resource_metadata="https://t.test/.well-known/oauth-protected-resource/mcp"']);
   assert.equal((await rpc(env, 'man_' + 'a'.repeat(43), 'tools/list')).status, 401);
   assert.equal((await call(env, '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { origin: null, cookie: owner })).status, 401);  // 로그인 쿠키로는 통하지 않는다
   assert.equal((await rpc(env, made.key, 'tools/list', {}, { Origin: 'https://evil.test' })).status, 403);
@@ -119,6 +120,86 @@ test('AI는 접속 키가 있어야 읽고, 키를 지우면 바로 막힌다', 
   assert.equal((await call(env, '/api/data', undefined, { headers: { Authorization: 'Bearer ' + made.key } })).status, 401);  // 키로 화면의 기능은 쓸 수 없다
   await call(env, '/api/key-delete', { id: made.account.keys[0].id }, { cookie: owner });
   assert.equal((await rpc(env, made.key, 'tools/list')).status, 401);
+});
+
+// ChatGPT처럼 로그인 창으로 연결하는 앱 흉내
+const BACK = 'https://chatgpt.com/connector_platform_oauth_redirect', PROOF = 'v'.repeat(43), sha = t => createHash('sha256').update(t).digest('base64url');
+const signUp = (env, d = {}) => call(env, '/oauth/register', { client_name: 'ChatGPT', redirect_uris: [BACK], ...d }, { origin: null });
+const wish = (client_id, more = {}) => ({ response_type: 'code', client_id, redirect_uri: BACK, code_challenge: sha(PROOF), code_challenge_method: 'S256', resource: 'https://t.test/mcp', state: 's&1', ...more });
+const allow = (env, cookie, q, ok) => call(env, '/api/allow', { q, ok }, { cookie });
+async function swap(env, d) {
+  const res = await worker.fetch(new Request('https://t.test/oauth/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'authorization_code', redirect_uri: BACK, code_verifier: PROOF, ...d }) }), env);
+  return { status: res.status, data: await res.json(), cache: res.headers.get('Cache-Control') };
+}
+
+test('키 칸이 없는 AI는 허락 화면을 거쳐 연결하고, 끊으면 바로 막힌다', async () => {
+  const env = setup(), owner = await enter(env), book = async p => (await call(env, '/.well-known/' + p)).data;
+  // 401의 안내를 따라가면 연결에 필요한 주소가 모두 나온다
+  const place = await book('oauth-protected-resource/mcp'), desk = await book('oauth-authorization-server');
+  assert.deepEqual([place.resource, place.authorization_servers, desk.issuer, desk.code_challenge_methods_supported], ['https://t.test/mcp', ['https://t.test'], 'https://t.test', ['S256']]);
+  assert.deepEqual(await book('oauth-protected-resource'), place);
+  assert.equal((await call(env, '/.well-known/openid-configuration')).status, 404);
+  const made = await signUp(env), q = wish(made.data.client_id);
+  assert.equal(made.status, 201);
+  // 로그인하지 않았으면 로그인한 뒤 돌아온다
+  const out = await call(env, '/allow?' + new URLSearchParams(q));
+  assert.equal(new URL(out.headers.get('Location'), 'https://t.test').searchParams.get('to'), '/allow?' + new URLSearchParams(q));
+  assert.equal((await allow(env, null, q, true)).status, 401);
+  assert.equal((await call(env, '/api/allow', { q, ok: true }, { cookie: owner, origin: 'https://evil.test' })).status, 403);
+  // 화면을 열기만 해서는 아무것도 생기지 않는다
+  assert.deepEqual((await allow(env, owner, q)).data, { name: 'ChatGPT', where: 'chatgpt.com' });
+  const no = new URL((await allow(env, owner, q, false)).data.to);
+  assert.deepEqual([no.origin + no.pathname, Object.fromEntries(no.searchParams)], [BACK, { error: 'access_denied', state: 's&1', iss: 'https://t.test' }]);
+  const yes = new URL((await allow(env, owner, q, true)).data.to), code = yes.searchParams.get('code'), client_id = q.client_id;
+  assert.deepEqual([yes.origin + yes.pathname, yes.searchParams.get('state'), yes.searchParams.get('iss')], [BACK, 's&1', 'https://t.test']);
+  assert.equal((await get(env, 'account', owner)).data.keys.length, 0);
+  // 훔친 교환권만으로는 바꿀 수 없다
+  const other = (await signUp(env)).data.client_id, else_ = (await signUp(env, { client_name: '다른 앱' })).data.client_id;
+  assert.equal(other, client_id);  // 같은 신청은 같은 신청서다
+  for (const d of [{ code_verifier: 'x'.repeat(43) }, { code_verifier: '' }, { client_id: else_ }, { redirect_uri: 'https://evil.test/' }, { code: code.slice(0, -2) + 'aa' }, { code: client_id }, { grant_type: 'password' }]) assert.equal((await swap(env, { code, client_id, ...d })).status, 400, JSON.stringify(d));
+  const got = await swap(env, { code, client_id });
+  assert.deepEqual([got.status, got.data.token_type, got.cache], [200, 'Bearer', 'private, no-store']);
+  assert.equal((await swap(env, { code, client_id })).data.error, 'invalid_grant');  // 한 번만 쓴다
+  assert.equal((await rpc(env, got.data.access_token, 'tools/list')).status, 200);
+  assert.equal((await rpc(env, got.data.access_token, 'tools/list', {}, { Origin: 'https://chatgpt.com' })).status, 200);
+  assert.equal((await call(env, '/api/data', undefined, { headers: { Authorization: 'Bearer ' + got.data.access_token } })).status, 401);
+  const { keys } = (await get(env, 'account', owner)).data;
+  assert.deepEqual(keys.map(k => k.name), ['ChatGPT']);
+  await call(env, '/api/key-delete', { id: keys[0].id }, { cookie: owner });
+  const cut = await rpc(env, got.data.access_token, 'tools/list');
+  assert.deepEqual([cut.status, /error="invalid_token"/.test(cut.headers.get('WWW-Authenticate'))], [401, true]);
+});
+
+test('수상한 연결 신청은 다른 곳으로 보내지 않고 멈춘다', async () => {
+  const env = setup(), owner = await enter(env), { client_id } = (await signUp(env)).data;
+  for (const uri of ['http://evil.test/', 'javascript:alert(1)', 'data:text/html,x', 'https://a:b@evil.test/', 'https://evil.test/#x', '/x', 5]) assert.equal((await signUp(env, { redirect_uris: [uri] })).status, 400, String(uri));
+  for (const d of [{ redirect_uris: [] }, { redirect_uris: null }, { redirect_uris: Array(11).fill(BACK) }]) assert.equal((await signUp(env, d)).status, 400);
+  for (const more of [{ redirect_uri: 'https://evil.test/' }, { redirect_uri: BACK + '/x' }, { client_id: client_id.slice(0, -2) + 'aa' }, { client_id: 'https://chatgpt.com/oauth/client.json' }, { response_type: 'token' }, { code_challenge_method: 'plain' }, { code_challenge: '' }, { resource: 'https://evil.test/mcp' }]) {
+    const r = await allow(env, owner, wish(client_id, more), true);
+    assert.ok(r.status >= 400 && !r.data.to, JSON.stringify(more));
+  }
+  // 이름에 숨긴 글자를 넣어 속이지 못한다
+  assert.equal((await allow(env, owner, wish((await signUp(env, { client_name: ' Chat\u202e\u200b\nGPT ' + 'x'.repeat(99) })).data.client_id))).data.name.length, 40);
+  assert.equal((await allow(env, owner, wish((await signUp(env, { client_name: undefined })).data.client_id))).data.name, 'chatgpt.com');
+  // 컴퓨터의 앱은 포트만 달라질 수 있다
+  const mine = (await signUp(env, { redirect_uris: ['http://127.0.0.1/callback'] })).data.client_id, at = redirect_uri => allow(env, owner, wish(mine, { redirect_uri }), true);
+  assert.equal(new URL((await at('http://127.0.0.1:4321/callback')).data.to).port, '4321');
+  for (const uri of ['http://127.0.0.1:4321/other', 'http://127.0.0.2:4321/callback', 'https://127.0.0.1/callback']) assert.equal((await at(uri)).status, 403, uri);
+});
+
+test('AI 연결은 허락한 사람의 기록에만 닿고, 늦거나 나간 사람의 교환권은 쓸 수 없다', async t => {
+  const env = setup(), owner = await enter(env), kim = await befriend(env, owner, 'kim'), { client_id } = (await signUp(env)).data;
+  const code = async c => new URL((await allow(env, c, wish(client_id), true)).data.to).searchParams.get('code');
+  assert.equal((await swap(env, { code: await code(kim.cookie), client_id })).status, 200);
+  assert.deepEqual([(await get(env, 'account', kim.cookie)).data.keys.length, (await get(env, 'account', owner)).data.keys.length], [1, 0]);
+  const late = await code(owner), gone = await code(kim.cookie);
+  await call(env, '/api/person-delete', { id: kim.id }, { cookie: owner });
+  assert.equal((await swap(env, { code: gone, client_id })).status, 400);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 121e3 });
+  assert.equal((await swap(env, { code: late, client_id })).status, 400);
+  t.mock.timers.reset();
+  for (let i = 0; i < 10; i++) await call(env, '/api/key', {}, { cookie: owner });
+  assert.match((await allow(env, owner, wish(client_id), true)).data.error, /10개까지/);
 });
 
 test('옛 규격과 새 규격으로 모두 이야기한다', async () => {

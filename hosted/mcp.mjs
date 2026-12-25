@@ -86,10 +86,11 @@ export async function mcp(req, env, url, now) {
   const reply = (status, body, extra) => new Response(body && JSON.stringify(body), { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...(body && { 'Content-Type': 'application/json' }), ...extra } });
   const no = (status, code, message, id = null, data) => reply(status, { jsonrpc: '2.0', id, error: { code, message, ...(data && { data }) } });
   const from = req.headers.get('Origin');
-  if (from && ![url.origin, 'https://claude.ai', 'https://claude.com'].includes(from)) return no(403, -32000, '허용되지 않은 곳에서 온 요청입니다.');
+  if (from && ![url.origin, 'https://claude.ai', 'https://claude.com', 'https://chatgpt.com'].includes(from)) return no(403, -32000, '허용되지 않은 곳에서 온 요청입니다.');
   if (req.method !== 'POST') return reply(405, null, { Allow: 'POST' });
   const person = await keyOwner(req, env, now);
-  if (!person) return reply(401, { jsonrpc: '2.0', id: null, error: { code: -32000, message: '접속 키가 맞지 않습니다. 사이트의 설정에서 새 키를 만들어 주세요.' } }, { 'WWW-Authenticate': 'Bearer' });
+  if (!person) return reply(401, { jsonrpc: '2.0', id: null, error: { code: -32000, message: '접속 키가 맞지 않습니다. 다시 로그인해 연결하거나, 사이트의 설정에서 새 키를 만들어 주세요.' } },
+    { 'WWW-Authenticate': `Bearer ${req.headers.has('Authorization') ? 'error="invalid_token", ' : ''}resource_metadata="${url.origin}/.well-known/oauth-protected-resource/mcp"` });
   const raw = await req.text();
   let m;
   try { m = raw.length <= 100000 && JSON.parse(raw); } catch { return no(400, -32700, 'Parse error'); }

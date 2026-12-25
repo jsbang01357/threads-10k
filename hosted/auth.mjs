@@ -16,10 +16,10 @@ export class Bad extends Error {
 
 const bytes = t => new TextEncoder().encode(t);
 export const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
-const unb64 = t => Uint8Array.from(atob(t.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
+export const unb64 = t => Uint8Array.from(atob(t.replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0));
 const random = n => b64(crypto.getRandomValues(new Uint8Array(n)));
 const digest = t => crypto.subtle.digest('SHA-256', bytes(t));
-const same = async (a, b) => crypto.subtle.timingSafeEqual(await digest(a), await digest(b));
+export const same = async (a, b) => crypto.subtle.timingSafeEqual(await digest(a), await digest(b));
 
 /** Worker 비밀값 하나에서 쓰임새마다 다른 열쇠를 만든다 */
 async function key(env, use, algorithm, usages) {
@@ -166,12 +166,17 @@ export async function accept(req, env, d, now) {
   return enter(req, env, now, person, [save, run(env, 'DELETE FROM sessions WHERE person=?', person)]);
 }
 
+/** 그사이 나간 사람이 아닌지 */
+export const known = async (env, person) => person === OWNER || !!await one(env, 'SELECT 1 AS yes FROM people WHERE id=?', person);
 /** AI가 쓰는 접속 키 */
-export async function makeKey(env, me, d, now) {
+export async function countKeys(env, me) {
   const { n } = await one(env, 'SELECT COUNT(*) AS n FROM keys WHERE person=?', me.person);
-  if (n >= 10) throw new Bad('키는 10개까지 만들 수 있습니다. 안 쓰는 키를 지워 주세요.');
-  const key = 'man_' + random(32);
-  await run(env, 'INSERT INTO keys(hash,person,name,tail,created) VALUES(?,?,?,?,?)', await mark(key), me.person, String(d.name ?? '').trim().slice(0, 40) || '내 AI', key.slice(-4), now).run();
+  if (n >= 10) throw new Bad('키는 10개까지 만들 수 있습니다. 설정에서 안 쓰는 키를 지워 주세요.');
+}
+export async function makeKey(env, me, d, now, key = 'man_' + random(32)) {
+  await countKeys(env, me);
+  const { meta } = await run(env, 'INSERT OR IGNORE INTO keys(hash,person,name,tail,created) VALUES(?,?,?,?,?)', await mark(key), me.person, String(d.name ?? '').trim().slice(0, 40) || '내 AI', key.slice(-4), now).run();
+  if (!meta.changes) throw new Bad('이미 쓴 연결입니다. 처음부터 다시 해 주세요.');
   return key;
 }
 export const dropKey = (env, me, d) => run(env, 'DELETE FROM keys WHERE person=? AND hash=?', me.person, String(d.id ?? '')).run();

@@ -87,19 +87,48 @@ npx wrangler secret put THREADS_APP_SECRET
 
 ## 3. 내 AI 연결하기
 
-`설정 → 내 AI 연결`에서 접속 키를 만듭니다. Claude에서는 [커넥터 화면](https://claude.ai/customize/connectors)에서 커스텀 커넥터를 추가하고 이렇게 넣습니다.
+ChatGPT, Claude처럼 로그인 창을 띄우는 AI는 주소만 넣으면 됩니다. 이 사이트의 허락 화면이 열리고, `허락하기`를 누르면 연결됩니다.
 
 - 주소: `https://내주소/mcp`
-- 로그인 방식(Sign-in method): API key
-- 보내는 방식(Send as): Authorization: Bearer
+- 인증 방식: OAuth. 아이디와 시크릿 칸은 비워 둡니다
 
-Claude Code에서는 이 명령을 씁니다.
+| AI | 주소를 넣는 곳 |
+|---|---|
+| ChatGPT | 컴퓨터 웹에서 [플러그인 화면](https://chatgpt.com/plugins) → 더하기 → `Add custom MCP server` → `Server URL` → `Create as a plugin`. 만든 뒤 설치하고 대화에서 `@`로 고릅니다 |
+| Claude | [커넥터 화면](https://claude.ai/customize/connectors) → `Add` → `Add custom connector` → 추가한 뒤 `Connect` |
+| Perplexity | `Plugins` → `Add custom` → `Add MCP connector` → `Remote` |
+| Mistral | `Connectors` → `+ Add Connector` → `Custom MCP Connector` |
+| Grok | [커넥터 화면](https://grok.com/connectors) → `New Connector` → `Custom` |
+
+터미널에서 쓰는 AI는 명령 두 줄로 연결합니다.
 
 ```bash
-claude mcp add --transport http threads https://내주소/mcp --header "Authorization: Bearer 접속키"
+claude mcp add --transport http threads https://내주소/mcp
 ```
 
-AI가 할 수 있는 일은 기록 읽기와 글감 담기뿐입니다. AI가 읽은 내용은 그 AI를 만든 회사로 전해집니다. ChatGPT는 이 방식의 키를 받지 않아 쓸 수 없습니다.
+```bash
+claude mcp login threads
+```
+
+```bash
+codex mcp add threads --url https://내주소/mcp
+```
+
+```bash
+codex mcp login threads
+```
+
+Gemini CLI는 아래 명령을 넣은 뒤 Gemini 안에서 `/mcp auth threads`를 입력합니다.
+
+```bash
+gemini mcp add --transport http threads https://내주소/mcp
+```
+
+로그인 창이 없는 앱에는 `설정 → 내 AI 연결`에서 만든 접속 키를 `Authorization: Bearer 접속키` 헤더로 넣습니다.
+
+연결한 AI는 설정에 모두 보이고, `끊기`를 누르면 바로 읽지 못합니다. AI가 할 수 있는 일은 기록 읽기와 글감 담기뿐입니다. AI가 읽은 내용은 그 AI를 만든 회사로 전해집니다.
+
+메뉴 이름은 2026년 12월에 각 회사 안내에서 확인한 것이라 바뀔 수 있습니다. 요금제나 지역에 따라 메뉴가 없을 수도 있습니다.
 
 ## 4. 친구와 함께 쓰기
 
