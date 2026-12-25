@@ -2,11 +2,13 @@
 
 내 쓰레드 기록을 스스로 모아, 팔로워 1만 명까지 무엇을 하면 좋을지 알려 주는 개인용 웹앱입니다. 내 Cloudflare 계정에 설치하므로 기록은 나만 갖습니다.
 
-| 오늘 할 일 | 1만까지 계산 | 자주 오는 사람 |
-|---|---|---|
-| <img src="docs/today.png" width="250" alt="오늘 화면. 팔로워 수와 지금 가장 도움이 되는 일, 올릴 글이 보인다"> | <img src="docs/road.png" width="250" alt="1만 화면. 하루에 올리는 글과 답글 수를 바꾸면 언제 닿는지 계산한다"> | <img src="docs/network.png" width="250" alt="관계망 화면. 댓글을 자주 단 사람일수록 가운데에 가깝다"> |
+<p>
+<img src="docs/today.png" width="250" alt="오늘 화면. 팔로워 수와 지금 가장 도움이 되는 일, 올릴 글이 보인다">
+<img src="docs/road.png" width="250" alt="1만 화면. 하루에 올리는 글과 답글 수를 바꾸면 언제 닿는지 계산한다">
+<img src="docs/network.png" width="250" alt="관계망 화면. 댓글을 자주 단 사람일수록 가운데에 가깝다">
+</p>
 
-사진 속 계정과 숫자는 모두 지어낸 것입니다.
+차례로 `오늘`, `1만`, `관계망` 화면입니다. 사진 속 계정과 숫자는 모두 지어낸 것입니다.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jsbang01357/threads-10k)
 
@@ -62,10 +64,11 @@ npx wrangler secret put PASSWORD
 
 ## 2. 쓰레드 연결하기
 
-1. [Meta 개발자 사이트](https://developers.facebook.com/apps)에서 [Threads 용도](https://developers.facebook.com/documentation/development/create-an-app/threads-use-case)로 앱을 만듭니다
-2. 권한에 `threads_basic`, `threads_manage_insights`, `threads_read_replies`를 넣습니다. 다른 권한은 필요 없습니다
-3. `앱 역할(App roles) → 역할(Roles) → 사람 추가(Add People)`에서 내 계정을 **Threads Tester**로 초대합니다
-4. 쓰레드의 [계정 설정](https://www.threads.com/settings/account)에 있는 `웹사이트 권한(Website permissions)`에서 초대를 수락합니다
+1. [Meta 개발자 사이트](https://developers.facebook.com/)에서 오른쪽 위 `Login`을 눌러 Facebook 계정으로 로그인합니다. 처음이면 [개발자 등록](https://developers.facebook.com/documentation/development/register)도 합니다
+2. [내 앱 목록](https://developers.facebook.com/apps)에서 [Threads 용도](https://developers.facebook.com/documentation/development/create-an-app/threads-use-case)로 앱을 만듭니다. 로그인하지 않으면 이 목록은 "링크가 잘못되었거나 페이지가 삭제되었습니다"라고 나옵니다
+3. 권한에 `threads_basic`, `threads_manage_insights`, `threads_read_replies`를 넣습니다. 다른 권한은 필요 없습니다
+4. `앱 역할(App roles) → 역할(Roles) → 사람 추가(Add People)`에서 내 계정을 **Threads Tester**로 초대합니다
+5. 쓰레드의 [계정 설정](https://www.threads.com/settings/account)에 있는 `웹사이트 권한(Website permissions)`에서 초대를 수락합니다
 
 그다음 둘 중 하나로 연결합니다.
 
