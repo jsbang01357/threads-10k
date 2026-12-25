@@ -2,6 +2,12 @@
 
 내 쓰레드 기록을 스스로 모아, 팔로워 1만 명까지 무엇을 하면 좋을지 알려 주는 개인용 웹앱입니다. 내 Cloudflare 계정에 설치하므로 기록은 나만 갖습니다.
 
+| 오늘 할 일 | 1만까지 계산 | 자주 오는 사람 |
+|---|---|---|
+| <img src="docs/today.png" width="250" alt="오늘 화면. 팔로워 수와 지금 가장 도움이 되는 일, 올릴 글이 보인다"> | <img src="docs/road.png" width="250" alt="1만 화면. 하루에 올리는 글과 답글 수를 바꾸면 언제 닿는지 계산한다"> | <img src="docs/network.png" width="250" alt="관계망 화면. 댓글을 자주 단 사람일수록 가운데에 가깝다"> |
+
+사진 속 계정과 숫자는 모두 지어낸 것입니다.
+
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jsbang01357/threads-10k)
 
 ## 할 수 있는 일
