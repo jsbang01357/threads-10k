@@ -437,31 +437,35 @@ function yearBounds(y, nowDay) {
   return { start, end };
 }
 
-function renderGridBlock(counts, start, yOffset, colors, mutedColor) {
+function renderGridBlock(counts, start, yOffset, colors, mutedColor, geom = { cell: 12, step: 15, rx: 3, x0: 54, maxLabelX: 831 }) {
+  const { cell, step, rx, x0, maxLabelX } = geom;
   const text = (x, y, t, size = 11, fill = mutedColor, bold = 500) =>
-    `<text x="${x}" y="${y}" font-size="${size}" font-weight="${bold}" fill="${fill}">${t}</text>`;
+    `<text x="${x}" y="${y}" font-size="${size}" font-weight="${bold}" fill="${fill}" style="fill:${fill};font-size:${size}px;font-weight:${bold}">${t}</text>`;
   const box = (x, y, c, title = '') =>
-    `<rect x="${x}" y="${y}" width="12" height="12" rx="3" fill="${colors[c]}">${title ? `<title>${title}</title>` : ''}</rect>`;
+    `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" rx="${rx}" fill="${colors[c]}">${title ? `<title>${title}</title>` : ''}</rect>`;
 
   let out = '';
   for (let i = 0; i < counts.length; i++) {
-    const x = 54 + 15 * Math.floor(i / 7);
-    const y = yOffset + (i % 7) * 15;
+    const x = x0 + step * Math.floor(i / 7);
+    const y = yOffset + (i % 7) * step;
     const n = counts[i];
     const d = new Date((start + i) * DAY * 1000);
-    if (i % 7 === 0 && d.getUTCDate() <= 7 && x < 831) {
+    if (i % 7 === 0 && d.getUTCDate() <= 7 && x < maxLabelX) {
       out += text(x, yOffset - 10, d.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }), 12, mutedColor);
     }
     const level = n >= 10 ? 4 : n >= 5 ? 3 : n >= 2 ? 2 : n > 0 ? 1 : 0;
     out += box(x, y, level, `${dateStr(start + i)} · ${n}`);
   }
-  ['Mon', 'Wed', 'Fri'].forEach((v, i) => { out += text(16, yOffset + 25 + i * 30, v, 11, mutedColor); });
+  const dayOffset = Math.round(cell * 0.85);
+  ['Mon', 'Wed', 'Fri'].forEach((v, i) => {
+    out += text(16, yOffset + step * (1 + i * 2) + dayOffset, v, 11, mutedColor);
+  });
   return out;
 }
 
 /**
  * Build the Threads activity graph SVG (no raw post text or extracted usernames ever).
- * Supports single rolling 52-week window, single calendar year, or multi-year stacked poster (`allYears: true`).
+ * Supports 3-month, 6-month, 1-year (52w), single calendar year, or multi-year stacked poster (`allYears: true`).
  */
 export function buildGrassSvg({
   posts = [],
@@ -470,6 +474,7 @@ export function buildGrassSvg({
   theme = 'cobalt',
   now = Math.floor(Date.now() / 1000),
   year = null,
+  months = null,
   allYears = false,
   handle = '',
   sample = false,
@@ -484,12 +489,22 @@ export function buildGrassSvg({
   const nowDay = dayIndex(now);
   const years = availableYears(posts, replies);
 
-  const width = 870;
   const text = (x, y, t, size = 12, bold = 500, fill = pal.text, extra = '') =>
-    `<text x="${x}" y="${y}" font-size="${size}" font-weight="${bold}" fill="${fill}"${extra}>${t}</text>`;
+    `<text x="${x}" y="${y}" font-size="${size}" font-weight="${bold}" fill="${fill}" style="fill:${fill};font-size:${size}px;font-weight:${bold}"${extra}>${t}</text>`;
   const box = (x, y, c) => `<rect x="${x}" y="${y}" width="12" height="12" rx="3" fill="${colors[c]}"/>`;
+  const renderLegend = (width, y) => {
+    const moreX = width - 24;
+    const boxesStart = width - 142;
+    const lessX = boxesStart - 8;
+    return (
+      text(lessX, y, 'Less', 12, 500, pal.muted, ' text-anchor="end"') +
+      colors.map((_, i) => box(boxesStart + i * 16, y - 11, i)).join('') +
+      text(moreX, y, 'More', 12, 500, pal.muted, ' text-anchor="end"')
+    );
+  };
 
   if (allYears && years.length >= 2) {
+    const width = 870;
     const dayMap = new Map();
     for (const ts of items) {
       const d = dayIndex(ts);
@@ -513,30 +528,60 @@ export function buildGrassSvg({
 
     let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Threads activity"><rect width="${width}" height="${height}" rx="14" fill="${pal.bg}"/><g font-family="system-ui,-apple-system,sans-serif">`;
     svg += text(23, 32, `${titlePrefix}Threads  /  ${label}${sample ? '   ·   SAMPLE' : ''}`, 18, 750, pal.text);
-    svg += text(846, 31, headerRight, 15, 650, pal.text, ' text-anchor="end"');
+    svg += text(width - 24, 31, headerRight, 15, 650, pal.text, ' text-anchor="end"');
 
     blocks.forEach((b, idx) => {
       const top = 66 + idx * rowHeight;
       svg += text(23, top, `${b.year}`, 14, 700, pal.text);
-      svg += text(846, top, `${fmtNum(b.stats.total)} actions · ${fmtNum(b.stats.activeDays)} days`, 12, 600, pal.muted, ' text-anchor="end"');
+      svg += text(width - 24, top, `${fmtNum(b.stats.total)} actions · ${fmtNum(b.stats.activeDays)} days`, 12, 600, pal.muted, ' text-anchor="end"');
       svg += renderGridBlock(b.counts, b.start, top + 24, colors, pal.muted);
     });
 
     const footerY = height - 18;
     svg += text(23, footerY, `${dateStr(minStart)}  —  ${dateStr(maxEnd)}  KST     /     Threads 10k`, 12, 500, pal.muted);
-    svg += text(685, footerY, 'Less', 12, 500, pal.muted) + text(813, footerY, 'More', 12, 500, pal.muted);
-    colors.forEach((_, i) => { svg += box(728 + i * 16, footerY - 11, i); });
+    svg += renderLegend(width, footerY);
     svg += '</g></svg>';
     return { svg, width, height, bg: pal.bg, stats, startDate: dateStr(minStart), endDate: dateStr(maxEnd) };
   }
 
   let start;
   let end;
+  let geom;
+  let yOffset;
+  let width;
+  let height;
+
   if (year != null && Number.isInteger(year)) {
     ({ start, end } = yearBounds(year, nowDay));
+    geom = { cell: 12, step: 15, rx: 3, x0: 54, maxLabelX: 831 };
+    yOffset = 70;
+    width = 870;
+    height = 228;
+  } else if (months === 3) {
+    end = nowDay;
+    start = end - ((end + 4) % 7) - 13 * 7;
+    const cols = Math.ceil((end - start + 1) / 7);
+    geom = { cell: 30, step: 37, rx: 6, x0: 58, maxLabelX: 560 };
+    yOffset = 74;
+    width = Math.max(602, geom.x0 + cols * geom.step + 26);
+    geom.maxLabelX = width - 42;
+    height = yOffset + 7 * geom.step + 48;
+  } else if (months === 6) {
+    end = nowDay;
+    start = end - ((end + 4) % 7) - 26 * 7;
+    const cols = Math.ceil((end - start + 1) / 7);
+    geom = { cell: 18, step: 22, rx: 4, x0: 54, maxLabelX: 630 };
+    yOffset = 70;
+    width = Math.max(640, geom.x0 + cols * geom.step + 24);
+    geom.maxLabelX = width - 42;
+    height = yOffset + 7 * geom.step + 46;
   } else {
     end = nowDay;
     start = end - ((end + 4) % 7) - 364;
+    geom = { cell: 12, step: 15, rx: 3, x0: 54, maxLabelX: 831 };
+    yOffset = 70;
+    width = 870;
+    height = 228;
   }
 
   const counts = Array(end - start + 1).fill(0);
@@ -546,16 +591,15 @@ export function buildGrassSvg({
   }
 
   const stats = computeStats(counts, start);
-  const height = 228;
   const headerRight = `${fmtNum(stats.total)}${stats.total === 1 ? ' action' : ' actions'}    ·    ${fmtNum(stats.activeDays)}${stats.activeDays === 1 ? ' active day' : ' active days'}`;
+  const footerY = height - 21;
 
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Threads activity"><rect width="${width}" height="${height}" rx="14" fill="${pal.bg}"/><g font-family="system-ui,-apple-system,sans-serif">`;
   svg += text(23, 32, `${titlePrefix}Threads  /  ${label}${sample ? '   ·   SAMPLE' : ''}`, 18, 750, pal.text);
-  svg += text(846, 31, headerRight, 15, 650, pal.text, ' text-anchor="end"');
-  svg += renderGridBlock(counts, start, 70, colors, pal.muted);
-  svg += text(23, 207, `${dateStr(start)}  —  ${dateStr(end)}  KST     /     Threads 10k`, 12, 500, pal.muted);
-  svg += text(685, 207, 'Less', 12, 500, pal.muted) + text(813, 207, 'More', 12, 500, pal.muted);
-  colors.forEach((_, i) => { svg += box(728 + i * 16, 196, i); });
+  svg += text(width - 24, 31, headerRight, 15, 650, pal.text, ' text-anchor="end"');
+  svg += renderGridBlock(counts, start, yOffset, colors, pal.muted, geom);
+  svg += text(23, footerY, `${dateStr(start)}  —  ${dateStr(end)}  KST     /     Threads 10k`, 12, 500, pal.muted);
+  svg += renderLegend(width, footerY);
   svg += '</g></svg>';
 
   return { svg, width, height, bg: pal.bg, stats, startDate: dateStr(start), endDate: dateStr(end) };
@@ -724,7 +768,11 @@ function mount() {
   function buildPeriodPills() {
     const wrap = $('period-pills');
     const years = availableYears(state.posts, state.replies);
-    const options = [{ val: '', label: t('최근 52주', 'Last 52w') }];
+    const options = [
+      { val: '3m', label: t('최근 3개월', '3 months') },
+      { val: '6m', label: t('최근 6개월', '6 months') },
+      { val: '', label: t('최근 1년', '1 year') },
+    ];
     if (years.length >= 2) options.push({ val: 'all', label: t('전체 연도', 'All years') });
     for (const y of years) options.push({ val: String(y), label: en ? String(y) : `${y}년` });
     if (!options.some(o => o.val === period)) period = '';
@@ -800,10 +848,10 @@ function mount() {
       '오픈소스 Threads 10k를 내 Cloudflare 무료 계정에 설치하면 10분마다 자동 수집, GitHub 자동 갱신 잔디, ChatGPT·Claude 연결까지 무료로 쓸 수 있습니다.',
       'Self-host Threads 10k on Cloudflare Workers Free Tier ($0/mo) for 10-minute auto-sync, live GitHub README graphs, and 18 MCP tools for Claude & ChatGPT.'
     );
-    $('demo-link').href = en ? '/demo?lang=en' : '/demo';
-    $('demo-link').textContent = t('체험판 보기', 'Live demo');
-    $('explore-link').href = en ? '/explore?lang=en' : '/explore';
-    $('explore-link').textContent = t('무료 글쓰기', 'Writing editor');
+    $('grass-demo-link').href = en ? '/demo?lang=en' : '/demo';
+    $('grass-demo-link').textContent = t('체험판 보기', 'Live demo');
+    $('grass-explore-link').href = en ? '/explore?lang=en' : '/explore';
+    $('grass-explore-link').textContent = t('무료 글쓰기', 'Writing editor');
 
     buildThemeGrid();
     buildModePills();
@@ -819,7 +867,8 @@ function mount() {
     );
 
     const allYears = period === 'all';
-    const year = period && period !== 'all' ? Number(period) : null;
+    const months = period === '3m' ? 3 : period === '6m' ? 6 : null;
+    const year = period && !['all', '3m', '6m'].includes(period) ? Number(period) : null;
     const now = Math.floor(Date.now() / 1000);
     rendered = buildGrassSvg({
       posts: state.posts,
@@ -828,11 +877,14 @@ function mount() {
       theme: themeId,
       now,
       year,
+      months,
       allYears,
       handle,
       sample: isSample,
     });
-    $('preview').innerHTML = rendered.svg;
+    const previewEl = $('preview');
+    previewEl.classList.toggle('is-wide', rendered.width >= 800);
+    previewEl.innerHTML = rendered.svg;
 
     const { stats, startDate, endDate } = rendered;
     const cards = [

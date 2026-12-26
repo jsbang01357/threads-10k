@@ -264,7 +264,7 @@ test('extractZipEntries: Meta 기본 HTML .zip에서 threads_and_replies.html만
   assert.equal(parsed.posts.length, 1);
 });
 
-test('10개 테마, 다년 포스터 모드, 핸들 살균, 쓰레드 공유 문구/인텐트 검증', () => {
+test('10개 테마, 다년 포스터 모드, 핸들 살균, 쓰레드 공유 문구/인텐트 검증', async () => {
   assert.equal(THEMES.length, 10);
   const now = Math.floor(Date.parse('2026-12-26T10:00:00Z') / 1000);
   const d2026 = Math.floor(Date.parse('2026-12-20T05:00:00Z') / 1000);
@@ -289,6 +289,20 @@ test('10개 테마, 다년 포스터 모드, 핸들 살균, 쓰레드 공유 문
   const withHandle = buildGrassSvg({ posts: [d2026], handle: '<b>my.name_1</b>', now });
   assert.ok(withHandle.svg.includes('@bmy.name_1b'));
   assert.ok(!withHandle.svg.includes('<b>'));
+
+  // 3-month and 6-month rolling windows + inline SVG text styles
+  const dOld4m = Math.floor(Date.parse('2026-08-15T05:00:00Z') / 1000);
+  const w3m = buildGrassSvg({ posts: [d2026, dOld4m, d2025], months: 3, theme: 'githubDark', now });
+  const w6m = buildGrassSvg({ posts: [d2026, dOld4m, d2025], months: 6, theme: 'cobalt', now });
+  assert.equal(w3m.stats.total, 1); // excludes 4m-old and 2025 posts
+  assert.equal(w6m.stats.total, 2); // includes 4m-old, excludes 2025
+  assert.ok(w3m.width < 870 && w6m.width < 870);
+  assert.match(w3m.svg, /style="fill:#e6edf3;font-size:18px;font-weight:750"/);
+
+  // Regression check: grass.html must not reuse #explore-link (collides with app.css block rule)
+  const fs = await import('node:fs');
+  const htmlSrc = fs.readFileSync(new URL('../web/grass.html', import.meta.url), 'utf8');
+  assert.ok(!htmlSrc.includes('id="explore-link"'));
 
   // Share text & Threads intent URL
   const koText = buildShareText({ stats: { total: 4220, activeDays: 66, longestStreak: 20 }, handle: 'demo_user', en: false });
