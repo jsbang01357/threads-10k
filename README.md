@@ -1,16 +1,16 @@
 # Threads 10k · 쓰레드 1만
 
-[SDK Playground](https://threads.jisong.dev/dev?lang=en) · [한국어 실험실](https://threads.jisong.dev/dev) · [SDK reference](sdk/README.md) · [Example ZIP](https://github.com/jsbang01357/threads-10k/releases/download/v3.0.0/threads-10k-kit-3.0.0.zip)
+[npm](https://www.npmjs.com/package/threads-10k-sdk) · [SDK Playground](https://threads.jisong.dev/dev?lang=en) · [한국어 실험실](https://threads.jisong.dev/dev) · [SDK reference](sdk/README.md) · [Example ZIP](https://github.com/jsbang01357/threads-10k/releases/download/v3.0.0/threads-10k-kit-3.0.0.zip)
 
 **Build your own Threads tools.** Move a reply from one question to another and watch the open inbox change from `r1` to `r2`. Take the same code into Node or a browser. No API key needed.
 
 ~~~sh
-npm install https://github.com/jsbang01357/threads-10k/releases/download/v3.0.0/threads-10k-sdk-3.0.0.tgz
+npm install threads-10k-sdk
 npx threads-10k inbox --sample --explain
 npx threads-10k simulate --mode retry
 ~~~
 
-[릴리스 파일로 설치](https://github.com/jsbang01357/threads-10k/releases/download/v3.0.0/threads-10k-sdk-3.0.0.tgz)는 다운로드한 파일에 `npm install ./threads-10k-sdk-3.0.0.tgz`를 실행하세요.
+Node.js 22.15 이상에서 실행하세요. 오프라인에서는 예제 ZIP을 풀고 `node package/example.mjs`를 실행하면 됩니다.
 
 SDK만 설치하면 질문함, 재방문, 글감, 관계망, 24시간 조회수, 문체, 유사도 분석을 가져다 쓸 수 있습니다. 브라우저용 SVG와 카드, 가상 API도 들어 있습니다. 이 저장소를 포크하면 대시보드와 [MCP 도구](docs/tools.md)까지 직접 운영할 수 있습니다.
 

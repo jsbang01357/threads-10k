@@ -2,10 +2,10 @@
 
 Turn local JSON into an inbox, a reader report or a writing queue. ESM, TypeScript declarations, Node 22.15+ and modern browsers. No runtime dependencies, tokens or network calls. The mock server listens on loopback only.
 
-[Playground](https://threads.jisong.dev/dev?lang=en) · [한국어 실험실](https://threads.jisong.dev/dev) · [Source](https://github.com/jsbang01357/threads-10k)
+[npm](https://www.npmjs.com/package/threads-10k-sdk) · [Playground](https://threads.jisong.dev/dev?lang=en) · [한국어 실험실](https://threads.jisong.dev/dev) · [Source](https://github.com/jsbang01357/threads-10k)
 
 ~~~sh
-npm install https://github.com/jsbang01357/threads-10k/releases/download/v3.0.0/threads-10k-sdk-3.0.0.tgz
+npm install threads-10k-sdk
 npx threads-10k inbox --sample --explain
 ~~~
 
