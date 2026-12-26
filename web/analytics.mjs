@@ -209,7 +209,7 @@ function experiments(D, posts) {
 
 /** [시각, 보낸 사람, 받은 사람, 댓글] */
 function interactions(D) {
-  const rs = D.replies.filter(r => r.username != null).sort((a, b) => a.ts - b.ts);
+  const rs = D.replies.filter(r => r.username != null && !r.hidden).sort((a, b) => a.ts - b.ts);
   const author = new Map(rs.map(r => [r.id, r.username]));
   return rs.map(r => [r.ts, r.username, r.parent_id === r.post_id ? D.me : author.get(r.parent_id) ?? D.me, r]);
 }
@@ -220,6 +220,28 @@ export function unanswered(D, now, days = 7) {
   for (const [ts, a] of all) if (now - ts <= 14 * DAY) bump(seen, a);
   return all.filter(([ts, a, b, r]) => a !== D.me && b === D.me && !r.hidden && !r.skip && !answered.has(r.id) && now - ts <= days * DAY).reverse()
     .map(([ts, a, , r]) => ({ id: r.id, post_id: r.post_id, username: a, text: r.text, ts, permalink: r.permalink, count: seen.get(a) }));
+}
+
+/** 오늘을 포함한 한국 날짜. 공유 렌더러에는 summary만 전달한다. */
+export function reunions(D, now, days = 28) {
+  const start = dayOf(now - (days - 1) * DAY), end = dayOf(now);
+  const active = new Set(D.posts.filter(p => p.gone == null).map(p => p.id)), groups = new Map();
+  for (const r of D.replies) {
+    if (!r.username || r.mine || r.hidden || r.skip || r.gone || !active.has(r.post_id) || r.ts > now || !Number.isFinite(r.ts)) continue;
+    const key = r.username.trim().toLowerCase();
+    if (!key || key === D.me?.toLowerCase()) continue;
+    const date = dayOf(r.ts);
+    if (date < start) continue;
+    if (!groups.has(key)) groups.set(key, { name: r.username, days: new Set(), posts: new Set() });
+    const g = groups.get(key);
+    g.days.add(date);
+    g.posts.add(r.post_id);
+  }
+  const people = [...groups.values()].filter(g => g.days.size > 1 && g.posts.size > 1).sort((a,b) => b.days.size - a.days.size);
+  const summary = { start, end, total: groups.size, returning: people.length };
+  const remaining = summary.total - summary.returning;
+  const shareable = !D.conversationPending && !D.sync?.problem && !D.sync?.errors?.length && summary.returning >= 5 && (!remaining || remaining >= 5);
+  return { summary, people, shareable };
 }
 
 /** 내 글에 온 사람들. in은 그 사람이 내 글에 단 댓글, out은 내가 그 사람에게 단 답글 수다. */
@@ -386,6 +408,26 @@ export function outgoing(D, now) {
 
 // 편성표에서 온 글은 메모가 올릴 시각으로 시작한다.
 export const slot = i => +(/^(\d+)시/.exec(i.reason || '')?.[1] ?? NaN);
+
+// 주제별 숫자는 대기 글감만 센다. 사용함·보류에만 있는 주제와 설정에서 뺀 옛 주제도 찾을 수 있다.
+export function filterIdeas(ideas, topics, selected, query) {
+  const counts = new Map(), name = i => i.topic || '미분류';
+  let total = 0;
+  for (const i of ideas) {
+    const waiting = i.status === '대기' ? 1 : 0;
+    total += waiting;
+    counts.set(name(i), (counts.get(name(i)) || 0) + waiting);
+  }
+  const current = counts.has(selected) ? selected : '';
+  const options = [['', `전체 · ${total}`]];
+  for (const t of new Set([...topics, ...counts.keys()])) {
+    if (counts.has(t)) options.push([t, `${t} · ${counts.get(t)}`]);
+  }
+  const norm = s => s.normalize('NFC').toLowerCase(), q = norm(query.trim());
+  const list = ideas.filter(i => (!current || name(i) === current) &&
+    (!q || norm([i.title, i.body, i.source].join(' ')).includes(q)));
+  return { options, current, list, total };
+}
 
 /** 오늘 할 일. 지금 할 수 있는 첫 번째 일이 앞에 온다. */
 export function agenda(S, now) {

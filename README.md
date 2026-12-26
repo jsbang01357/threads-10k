@@ -1,4 +1,18 @@
-# 쓰레드 1만
+# Threads 10k · 쓰레드 1만
+
+**Turn forgotten replies into posts in your own voice.** Try the English or Korean editor, download a 4:5 card, or run the reply picker locally. The private dashboard is in Korean.
+
+[Try the editor](https://threads.jisong.dev/explore?lang=en) · [무료 체험](https://threads.jisong.dev/explore) · [Developer example](examples/reply-to-post/README.md)
+
+```sh
+# Node 22.15+ · no API key, install or account needed
+npm run demo
+npm run ideas
+```
+
+`threads-demo.html`을 브라우저에서 열면 댓글로 글을 써 보고 카드로 저장할 수 있습니다. 한국 급상승 검색어는 온라인에서만 제공됩니다. 아래 설치 단계는 내 계정 기록을 자동 수집할 때 진행하세요.
+
+[오픈소스 출처](docs/credits.md) · [기여하기 / Contributing](CONTRIBUTING.md)
 
 내 쓰레드 기록을 스스로 모아, 팔로워 1만 명까지 무엇을 하면 좋을지 알려 주는 개인용 웹앱입니다. 지금까지 쓴 댓글 수천 개도 모두 모아 두고, ChatGPT나 Claude가 그 안에서 글감을 찾게 합니다. 내 Cloudflare 계정에 설치하므로 기록은 나만 갖습니다.
 
@@ -12,7 +26,7 @@
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jsbang01357/threads-10k)
 
-지금 버전은 2.1입니다. 달라진 점은 [업데이트 노트](UPDATES.md)에 있습니다.
+지금 버전은 2.2입니다. 달라진 점은 [업데이트 노트](UPDATES.md)에 있습니다.
 
 ## 이런 때 씁니다
 
@@ -24,7 +38,8 @@
 
 | 화면 | 하는 일 |
 |---|---|
-| 오늘 | 지금 가장 도움이 되는 일, 올릴 글, 답할 댓글을 한곳에 |
+| 공개 홈 | 비로그인 한영 편집기, 구글 한국 급상승 검색어와 글감, 꿀팁, 이미지 저장 |
+| 오늘 | 댓글에서 뽑은 오늘의 글감, 지금 가장 도움이 되는 일, 올릴 글, 답할 댓글을 한곳에 |
 | 이슈 | 한국에서 뜨는 검색어를 30분마다 받아 내 관심 말과 닿은 것을 먼저 보여 줌 |
 | 답글 | 답하지 않은 댓글과 잘 퍼진 내 답글 |
 | 글감 | 떠오른 이야기 적기, 올릴 날 정하기, 올리기 전 점검 |
@@ -209,7 +224,7 @@ codex mcp login threads_10k
 | `check_idea_overlap` | 이미 쓴 이야기인지 보기 |
 | `list_best_replies` | 조회 300회를 넘긴 내 댓글 |
 | `list_trends` | 지금 뜨는 이슈 |
-| `list_ideas` | 담아 둔 글감 |
+| `list_ideas` | 주제별 글감, `next_cursor`로 이어 읽기 |
 | `check_draft` | 초안을 내 옛 글과 견주기 |
 | `save_idea` | 글감 담기. 쓰레드에 올라가지는 않음 |
 

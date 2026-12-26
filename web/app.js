@@ -38,7 +38,8 @@ const ext = (url, label, cls) => safe(url) ? h('a', { href: url, target: '_blank
 /* ---------- 자료 ---------- */
 
 // A와 C는 계산 모듈, D는 받은 표, S는 화면에 쓸 값
-let A, C, U, D = { replies: [] }, S, loaded = 0;
+let A, C, U, Cards, D = { replies: [] }, S, loaded = 0;
+let ideaTopic = '', ideaQuery = '';
 let postSort = 'ts', postCount = 20, memo = '', pace, written = { q: {} };
 const rebuild = () => { S = C.guide(A.build(D, clock())); };
 
@@ -300,7 +301,7 @@ function draft(i) {
     blanks && callout('warn', '대괄호 안을 확인하고 올려 주세요', blanks.join(' ')),
     i.body && checkup(i),
     h('div', { class: 'j-actions' },
-      i.body && ext(compose(i), future ? '쓰레드에서 예약하기' : '쓰레드에서 올리기', 'j-btn j-btn--sm'), i.body && copy(i.body),
+      i.body && ext(compose(i), future ? '쓰레드에서 예약하기' : '쓰레드에서 올리기', 'j-btn j-btn--sm'), i.body && copy(i.body), i.body && button('이미지 카드', 'secondary', () => dialog('공유 미리보기', cardTools(k => Cards.draftCard(i.body, k), i.body))),
       button(future ? '예약했음' : '올렸음', 'secondary', e => send('idea', { ...i, status: '사용함', due: future ? i.due : S.overview.today }, future ? '예약한 글로 옮겼습니다.' : '올린 글로 옮겼습니다.', e.currentTarget)),
       button('고치기', 'ghost', () => editIdea(i)))];
 }
@@ -321,17 +322,17 @@ function editIdea(i) {
   const d = dialog(i.id ? '글감 고치기' : '글감 쓰기', form('저장', async (v, b) => await send('idea', { id: i.id, ...v }, '저장했습니다.', b) && d.close(),
     field('제목', 'title', { value: i.title, required: true }), field('본문', 'body', { area: true, value: i.body, rows: 9, oninput: () => { clearTimeout(wait); wait = setTimeout(look, 400); } }), out,
     h('div', { class: 'j-form__row' }, field('올릴 날', 'due', { type: 'date', value: i.due || '' }), field('시각', 'hour', { type: 'number', min: 0, max: 23, value: hourOf(i) ? A.slot(i) : '', placeholder: '16' })),
-    h('div', { class: 'j-form__row' }, field('소재', 'topic', { options: S.topics, value: i.topic }), field('상태', 'status', { options: ['대기', '사용함', '보류'], value: i.status || '대기' }))));
+    h('div', { class: 'j-form__row' }, field('주제', 'topic', { options: i.topic && !S.topics.includes(i.topic) ? [...S.topics, i.topic] : S.topics, value: i.topic }), field('상태', 'status', { options: ['대기', '사용함', '보류'], value: i.status || '대기' }))));
   look();
 }
 /** 떠오른 한 줄을 바로 담는 칸. 첫 줄이 제목이 된다. */
-const jot = () => h('form', {
+const jot = (topic = null) => h('form', {
   class: 'j-form jot', onsubmit: async e => {
     e.preventDefault();
     const text = memo.trim();
     if (!text) return;
     const [first] = text.split('\n');
-    if (await busy(e.submitter, () => call('idea', { title: line(first, 40), body: text === first && first.length <= 40 ? '' : text }))) { memo = ''; render(); toast('글감에 담았습니다.'); }
+    if (await busy(e.submitter, () => call('idea', { topic, title: line(first, 40), body: text === first && first.length <= 40 ? '' : text }))) { memo = ''; render(); toast('글감에 담았습니다.'); }
   }
 }, h('label', { class: 'j-sr-only', for: 'jot' }, '글감 메모'),
   h('textarea', { class: 'j-textarea', id: 'jot', rows: 2, placeholder: '방금 있었던 일, 떠오른 한 줄', value: memo, oninput: e => { memo = e.target.value; } }), h('button', { class: 'j-btn j-btn--secondary' }, '글감에 담기'));
@@ -354,6 +355,83 @@ function ask(r) {
   return h('li', {}, h('p', { class: 'row muted' }, h('strong', { class: 'ink' }, '@' + r.username), h('span', {}, ago(r.ts) + (r.count > 1 ? ` · 2주 동안 ${r.count}번` : '')), C.asking(r) && badge('질문', 'accent')), h('p', { class: 'pre' }, line(r.text, 200)),
     post && h('p', { class: 'muted clip one' }, '내 글: ' + line(post.text, 60)),
     h('div', { class: 'j-actions' }, ext(r.permalink, '답하러 가기', 'j-btn j-btn--sm j-btn--secondary'), button('넘기기', 'ghost', e => send('skip', { id: r.id }, null, e.currentTarget))));
+}
+
+/** 카드에는 새 캔버스에 직접 그린 내용만 담는다. */
+function cardTools(draw, alt) {
+  const image = h('div', { class: 'card-preview' }), save = h('a', { class:'j-btn j-btn--sm', download:'threads-10k.png' }, '이미지 저장');
+  const theme = select(['블루', '보라', '숲'], '블루', { 'aria-label':'카드 색상', onchange: show }, null);
+  function show() {
+    const canvas = draw(theme.selectedIndex);
+    save.hidden = !canvas;
+    if (!canvas) { save.removeAttribute('href'); return image.replaceChildren(empty('한 장에 담기엔 줄이 많아요. 줄바꿈이나 본문을 줄여주세요.')); }
+    canvas.setAttribute('role','img');
+    canvas.setAttribute('aria-label',alt);
+    image.replaceChildren(canvas);
+    save.href = canvas.toDataURL('image/png');
+  }
+  show();
+  return h('div', {class:'card-tools'}, image, h('div', {class:'j-actions'}, theme, save,
+    button('대체 텍스트 복사', 'secondary', () => busy(null, async () => { await navigator.clipboard.writeText(alt); toast('복사했습니다.'); }))));
+}
+
+const pickLabels = { humor:'드립', story:'경험담', tip:'노하우', question:'질문', line:'한 줄' };
+const pickHints = { humor:'웃긴 부분을 맨 끝에 남겨 보세요.', story:'그날 처음 벌어진 장면부터 시작해 보세요.', tip:'직접 해본 방법과 예외를 붙여 보세요.', question:'내 답을 먼저 쓰고 다른 사람에게 물어보세요.', line:'이 말을 하게 된 사연을 앞에 붙여 보세요.' };
+function turnIntoPost(r) {
+  const input = h('textarea',{ class:'j-textarea', rows:6, value:r.text, 'aria-label':'새 글 본문' });
+  const topic = select(S.topics, '', { 'aria-label':'주제' }, '주제 선택');
+  const out = h('div',{class:'stack'}), photo = h('div',{}), count = h('span',{class:'muted'});
+  const save = button('글감에 저장', '', async e => {
+    const body = input.value.trim();
+    if (!body || [...body].length > C.LIMIT) return;
+    const ok = await send('idea',{title:line(body,32),body,topic:topic.value,source:'내 댓글',format:pickLabels[r.kind],reply_ids:[r.id]},'원본과 함께 저장했습니다.',e.currentTarget);
+    if (ok) d.close();
+  });
+  const preview = button('카드 미리보기', 'secondary', () => {
+    const text = input.value.trim();
+    photo.replaceChildren(cardTools(k => Cards.draftCard(text,k),text));
+  });
+  const d = dialog('댓글로 한 편', h('div',{}, h('p',{class:'muted'},'원본 · '+when(r.ts)+' ',ext(r.permalink,'열기')),h('p',{class:'draft pre'},r.text)),
+    h('div',{class:'stack'},h('strong',{},pickHints[r.kind]), input, h('div',{class:'row between'},topic,count),out,
+      h('div',{class:'j-actions'},save,preview,button('복사','ghost',()=>busy(null,async()=>{await navigator.clipboard.writeText(input.value);toast('복사했습니다.');}))),
+      empty('이미지에는 본문만 담겨요. 이름과 개인 정보는 직접 지워주세요.'),photo));
+  let timer;
+  function update() {
+    const text = input.value.trim(), size = [...text].length;
+    count.textContent = size+' / '+C.LIMIT+'자';
+    save.disabled = preview.disabled = !size || size > C.LIMIT;
+    photo.replaceChildren();
+    clearTimeout(timer);
+    timer = setTimeout(()=>{
+      const match = S.ideas.find(i => i.body && C.alike(i.body,text)>.72);
+      out.replaceChildren(...[match && empty('닮은 글감 · '+line(match.title,50)),text && checked(text)].filter(Boolean));
+    },280);
+  }
+  input.addEventListener('input',update);
+  update();
+}
+
+let picksCache;
+function dailyPanel() {
+  if (!S.web || !D.written) return null;
+  const box = h('div',{class:'harvest'},empty('댓글을 고르고 있어요…'));
+  // 숫자를 새로 받을 때마다 다시 고르지 않는다. 날이 바뀌거나 글감이 늘고 줄 때만 고른다.
+  const key = [S.overview.today, D.ideas.length, D.mined.length].join('/');
+  if (picksCache?.key !== key) picksCache = {key, request:api('mine',{daily:true})};
+  const cache = picksCache;
+  cache.request.then(({picks,scanned})=>{
+    let at = 0;
+    function draw() {
+      const rows = picks.slice(at,at+3);
+      box.replaceChildren(h('div',{class:'harvest-grid'},rows.map(r=>h('button',{type:'button',onclick:()=>turnIntoPost(r)},
+        h('span',{class:'row between'},badge(pickLabels[r.kind],'accent'), h('span',{class:'muted'},md(A.dayOf(r.ts))+' · '+(r.views==null?'조회 미측정':'조회 '+n(r.views)))),
+        h('strong',{class:'clip'},r.text),h('span',{class:'harvest-go'},'한 편 쓰기 ↗')))),
+        rows.length ? h('div',{class:'row between'},empty('최근 5천 개 이내에서 '+n(scanned)+'개 검토'),
+          picks.length>3 ? button('다른 글감','ghost',()=>{ at=at+3>=picks.length?0:at+3; draw(); }) : h('a',{href:'#mine'},'내 댓글 보기')) : empty('아직 새로 고를 댓글이 없어요.'));
+    }
+    draw();
+  }).catch(()=>{ if(cache===picksCache)picksCache=null; box.replaceChildren(button('글감 다시 불러오기','secondary',()=>render())); });
+  return panel('오늘의 글감', '내 댓글에서 건진 문장', box);
 }
 
 /* ---------- 내가 쓴 댓글 ---------- */
@@ -386,6 +464,7 @@ function minePage() {
   const set = (name, label, opt) => field(label, name, { value: q[name] ?? '', ...opt });
   return page('내 댓글', `지금까지 쓴 댓글 ${n(total)}개`, null,
     S.backfill && callout('', '옛 댓글을 받는 중입니다', '10분마다 300개까지 거슬러 갑니다. 지금은 받은 것만 보입니다.'),
+    dailyPanel(),
     panel('댓글 찾기', '저장된 댓글 전부에서', h('form', { class: 'j-form', onsubmit: e => { e.preventDefault(); find(Object.fromEntries(new FormData(e.target)), e.submitter); } },
       set('query', '찾을 말', { type: 'search', placeholder: '낱말 여러 개, 또는 "그대로 이어진 말"', maxlength: 200 }),
       h('div', { class: 'j-form__row' }, field('어디에 쓴 것', 'scope', { options: [['all', '모두'], ['own_posts', '내 글'], ['others_posts', '남의 글']], value: q.scope || 'all' }), field('차례', 'order', { options: Object.entries(ORDER), value: q.order || 'date:desc' })),
@@ -416,12 +495,14 @@ function arrival(o, rate) {
   const d = new Date((day(o.today) + Math.max(0, o.goal - o.followers) / rate) * 864e5);
   return `${d.getUTCFullYear()}년 ${d.getUTCMonth() + 1}월`;
 }
+const blocked = () => callout('warn', 'Meta가 API를 막았습니다', '앱을 만든 계정으로 ', ext('https://developers.facebook.com/apps/', 'Meta 개발자 사이트'), '에 들어가 계정 확인이나 제한 안내가 있는지 봐 주세요. 토큰은 새로 받지 않아도 되고, 풀리면 저절로 다시 모읍니다.');
 function alerts() {
   const { sync, token } = S, link = (href, t) => h('a', { href }, t);
   if (S.demo) return callout('', '가상 데이터', '실제 기록이 아닙니다.');
   if (!S.web) return callout('', '맥에 있는 사본', '보기 전용입니다. 글감과 기록은 웹에서 고쳐 주세요.');
   if (!token) return S.posts.length > 0 && callout('warn', '쓰레드를 연결하지 않았습니다', link('#settings', '설정'), '에서 연결하면 10분마다 숫자를 받아 옵니다.');
   if (sync?.problem?.expired) return callout('danger', '쓰레드 연결이 끊겼습니다', link('#settings', '설정'), '에서 다시 연결해 주세요.');
+  if (sync?.problem?.blocked) return blocked();
   if (sync && clock() - (sync.at ?? 0) > 3 * 3600) return callout('warn', '3시간 넘게 새 숫자를 받지 못했습니다', sync.problem?.message || '다음 수집에서 다시 시도합니다.');
 }
 function goal(o) {
@@ -541,11 +622,11 @@ function detail(p) {
 }
 
 const ICONS = {
-  today: 'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4M9 15l2 2 4-4', issues: 'M4 17l5-5 4 3 7-8M15 7h5v5', replies: 'M4 5h16v11H10l-5 4v-4H4z', ideas: 'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4',
-  road: 'M6 21V4h12l-3 4.5 3 4.5H6', more: 'M4 7h16M4 12h16M4 17h16'
+  today: 'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4M9 15l2 2 4-4', mine: 'M4 4h16v12H8l-4 4zM8 8h8M8 12h5', replies: 'M4 5h16v11H10l-5 4v-4H4z', ideas: 'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4',
+  network: 'M8 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M20 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M14 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0M8 6l8 1M7 8l4 8M17 9l-4 7', more: 'M4 7h16M4 12h16M4 17h16'
 };
 const TABS = { today: '오늘', issues: '이슈', replies: '답글', ideas: '글감', road: '1만', posts: '성과', mine: '내 댓글', network: '관계망', tests: '실험', bench: '벤치마킹', settings: '설정' };
-const MORE = { posts: '글마다 조회수와 새 팔로워, 어떤 글이 잘됐나', mine: '지금까지 쓴 댓글 전부에서 찾기, 시간대와 길이별 성적', network: '누가 자주 오는지, 누구에게 답할지', tests: '두 가지 방식을 견주어 보기', bench: '지켜보는 계정과 모아 둔 외부 글', settings: '목표, 쓰레드 연결, 내 AI 연결, 로그인' };
+const MORE = { issues: '한국의 급상승 검색어', road: '팔로워 목표와 성장 예상', posts: '글마다 조회수와 새 팔로워, 어떤 글이 잘됐나', tests: '두 가지 방식을 견주어 보기', bench: '지켜보는 계정과 모아 둔 외부 글', settings: '목표, 쓰레드 연결, 내 AI 연결, 로그인' };
 
 const VIEWS = {
   today() {
@@ -553,7 +634,7 @@ const VIEWS = {
     return page(new Date(o.today + 'T00:00:00Z').toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long', timeZone: 'UTC' }),
       [S.sync?.at && `${ago(S.sync.at)}에 받은 숫자`, o.events[0] && `${md(o.events[0][0])} ${o.events[0][1]}`].filter(Boolean).join(' · '),
       S.web && S.token && button('새로 받기', 'secondary', e => send('sync', {}, '새 숫자를 받았습니다.', e.currentTarget)),
-      alerts(), welcome(), goal(o), nudges(), S.posts.length > 0 && todo(), recent(),
+      alerts(), dailyPanel(), welcome(), goal(o), nudges(), S.posts.length > 0 && todo(), recent(),
       near.length > 0 && panel('지금 뜨는 이슈', '구글 트렌드', h('ul', { class: 'list' }, near.map(issue)), h('p', {}, h('a', { href: '#issues' }, `모두 보기 ${S.issues.length}개`))),
       S.web && panel('글감 메모', '한 줄이면 충분합니다', jot()), verdict(),
       live && panel('진행 중인 실험', null, h('p', {}, `${live.name}: ${live.arm_a}과 ${live.arm_b} 비교`), h('p', { class: 'muted' }, live.verdict)));
@@ -597,15 +678,36 @@ const VIEWS = {
           h('p', { class: 'muted' }, '막대는 평균 조회수, 뒤의 값은 300회를 넘긴 비율입니다. 괄호 안은 답글 수이고 30개가 안 되면 흐리게 그립니다. 어떤 글에 달았는지도 함께 영향을 줍니다.')]));
   },
   ideas() {
-    const wait = S.ideas.filter(i => i.status === '대기'), dated = wait.filter(i => i.due), loose = wait.filter(i => !i.due), held = S.ideas.filter(i => i.status === '보류');
-    const used = S.ideas.filter(i => i.status === '사용함').sort((a, b) => (b.due || '').localeCompare(a.due || '')), byId = new Map(S.posts.map(p => [p.id, p]));
-    const item = i => h('li', {}, fold('idea' + i.id, [label(i), ' ', i.body.match(BLANK) ? badge('빈칸 확인', 'warn') : !i.body && badge('제목만')], draft(i)));
-    const old = i => { const p = byId.get(i.post_id); return h('li', {}, h('div', { class: 'row between' }, p ? h('button', { class: 'link', onclick: () => detail(p) }, label(i)) : h('span', {}, label(i)), h('span', { class: 'muted' }, p ? `조회 ${n(p.now.views)}` + (p.fans > 0 ? ` · 팔로워 약 ${n(Math.round(p.fans))}` : '') : i.due > S.overview.today ? '예약' : i.views != null ? `조회 ${n(i.views)}` : '')), !p && button('되돌리기', 'ghost', e => send('idea', { ...i, status: '대기' }, '대기로 되돌렸습니다.', e.currentTarget))); };
-    return page('글감', `${S.agenda.ready}개 준비됨` + (S.agenda.until ? ` · ${md(S.agenda.until)}까지 올릴 수 있습니다` : ''), S.web && button('새 글 쓰기', '', () => editIdea({ title: '', body: '' })),
-      S.web && panel('메모', '떠오르면 바로 적어 두세요', jot()),
-      panel('올릴 글', `${dated.length}개`, dated.length ? some('dated', dated, 14, item, 'list tight') : empty('날짜를 정한 글이 없습니다.')),
-      panel('날짜 없는 글감', `${loose.length}개`, loose.length ? some('loose', loose, 10, item, 'list tight') : empty('없습니다.')),
-      S.classics.length > 0 && panel('다시 써 볼 옛 글', '두 달이 지난 글 중 팔로워를 많이 데려온 글', h('ul', { class: 'list' }, S.classics.map(p => h('li', {}, h('button', { class: 'link clip', onclick: () => detail(p) }, line(p.text, 90)),
+    const { options, current, list, total } = A.filterIdeas(S.ideas, S.topics, ideaTopic, ideaQuery);
+    ideaTopic = current;
+    const topic = S.topics.includes(current) ? current : null;
+    const filtered = current !== '' || !!ideaQuery;
+    const wait = list.filter(i => i.status === '대기'), dated = wait.filter(i => i.due), loose = wait.filter(i => !i.due), held = list.filter(i => i.status === '보류');
+    const used = list.filter(i => i.status === '사용함').sort((a, b) => (b.due || '').localeCompare(a.due || '')), byId = new Map(S.posts.map(p => [p.id, p]));
+    const item = i => h('li', {}, fold('idea' + i.id, [badge(i.topic || '미분류'), ' ', label(i), ' ', i.body.match(BLANK) ? badge('빈칸 확인', 'warn') : !i.body && badge('제목만')], draft(i)));
+    const old = i => { const p = byId.get(i.post_id); return h('li', {}, h('div', { class: 'row between' }, h('span', {}, badge(i.topic || '미분류'), ' ', p ? h('button', { class: 'link', onclick: () => detail(p) }, label(i)) : label(i)), h('span', { class: 'muted' }, p ? `조회 ${n(p.now.views)}` + (p.fans > 0 ? ` · 팔로워 약 ${n(Math.round(p.fans))}` : '') : i.due > S.overview.today ? '예약' : i.views != null ? `조회 ${n(i.views)}` : '')), !p && button('되돌리기', 'ghost', e => send('idea', { ...i, status: '대기' }, '대기로 되돌렸습니다.', e.currentTarget))); };
+    const show = id => { render(); $(id).focus({ preventScroll: true }); };
+    const filters = h('form', { class: 'idea-filters', role: 'search', onsubmit: e => {
+      e.preventDefault();
+      ideaQuery = $('#idea-query').value.trim();
+      show('#idea-query');
+    } },
+      h('label', {}, '주제별 보기', select(options, current, { id: 'idea-topic', onchange: e => {
+        ideaTopic = e.target.value;
+        ideaQuery = $('#idea-query').value.trim();
+        show('#idea-topic');
+      } }, null)),
+      h('label', {}, '글감 검색', h('input', { class: 'j-input', id: 'idea-query', type: 'search', placeholder: '제목, 본문, 출처', value: ideaQuery,
+        onsearch: e => { if (ideaQuery && !e.target.value) { ideaQuery = ''; show('#idea-query'); } } })),
+      h('button', { class: 'j-btn j-btn--secondary' }, '찾기'),
+      filtered && button('초기화', 'ghost', () => { ideaTopic = ideaQuery = ''; show('#idea-topic'); }));
+    return page('글감', `대기 ${total}개` + (S.agenda.until ? ` · ${md(S.agenda.until)}까지 올릴 수 있습니다` : ''), S.web && button('새 글 쓰기', '', () => editIdea({ title: '', body: '', topic })),
+      panel('글감 찾기', filtered ? `대기 ${wait.length}개 · 전체 ${list.length}개` : '주제 옆 숫자는 대기 중인 글감 수입니다', filters,
+        !list.length && empty('조건에 맞는 글감이 없습니다.')),
+      S.web && fold('idea-jot', topic ? topic + '에 메모 추가' : '글감 메모 추가', jot(topic)),
+      (dated.length > 0 || !filtered) && panel('올릴 글', `${dated.length}개`, dated.length ? some('dated', dated, 14, item, 'list tight') : empty('날짜를 정한 글이 없습니다.')),
+      (loose.length > 0 || !filtered) && panel('날짜 없는 글감', `${loose.length}개`, loose.length ? some('loose', loose, 10, item, 'list tight') : empty('없습니다.')),
+      !filtered && S.classics.length > 0 && panel('다시 써 볼 옛 글', '두 달이 지난 글 중 팔로워를 많이 데려온 글', h('ul', { class: 'list' }, S.classics.map(p => h('li', {}, h('button', { class: 'link clip', onclick: () => detail(p) }, line(p.text, 90)),
         h('div', { class: 'row' }, h('span', { class: 'muted' }, `${md(A.dayOf(p.ts))} · 조회 ${n(p.now.views)} · 팔로워 약 ${n(Math.round(p.fans))}`), keep(p.text.split('\n')[0], p.text, '옛 글', `${md(A.dayOf(p.ts))}에 조회 ${n(p.now.views)}회, 팔로워 약 ${n(Math.round(p.fans))}명. 그대로 올리지 말고 뒷이야기나 다른 장면으로`))))), h('p', { class: 'muted' }, '그때 못 본 사람이 더 많습니다. 같은 문장 대신 뒷이야기로 다시 쓰는 편이 좋습니다.')),
       used.length > 0 && panel('올린 글감', `${used.length}개`, some('used', used, 10, old, 'list tight')),
       held.length > 0 && fold('held', `보류한 글감 ${held.length}개`, h('ul', { class: 'list tight' }, held.map(item))));
@@ -656,7 +758,7 @@ const VIEWS = {
     busy(null, async () => box.replaceChildren(...accountPanels(await api('account'), box)));
     return page('설정', null, null, connection(), planPanel(), box, updates());
   },
-  more: () => page('더보기', null, null, h('section', { class: 'j-panel' }, h('ul', { class: 'list' }, Object.entries(MORE).map(([k, t]) => h('li', {}, h('a', { class: 'go', href: '#' + k }, h('strong', {}, TABS[k]), h('span', { class: 'muted' }, t))))))),
+  more: () => page('더보기', null, S.web && h('a', { href:'/explore' }, '공개 글쓰기 홈 ↗'), h('section', { class: 'j-panel' }, h('ul', { class: 'list' }, Object.entries(MORE).map(([k, t]) => h('li', {}, h('a', { class: 'go', href: '#' + k }, h('strong', {}, TABS[k]), h('span', { class: 'muted' }, t))))))),
 };
 
 /* ---------- 설정 ---------- */
@@ -670,7 +772,7 @@ function connection() {
   const go = text => S.link && [h('div', { class: 'j-actions' }, h('a', { class: 'j-btn', href: '/connect' }, text)), h('p', { class: 'muted' }, '쓰레드 로그인 창이 열립니다. 이 사이트를 운영하는 사람이 내 계정을 앱의 테스터로 초대하고, 내가 쓰레드 앱에서 수락한 뒤에 됩니다.')];
   if (!token) return panel('쓰레드 연결', '아직 연결 전', h('p', {}, '10분마다 내 글, 댓글, 팔로워 숫자를 받아 옵니다. 글을 올리거나 답글을 다는 기능은 쓰지 않습니다.'), go('쓰레드 연결하기'), S.link ? fold('token', '토큰으로 연결하기', paste) : paste,
     !S.owner && h('p', { class: 'muted' }, '받아 온 기록은 사람마다 따로 보관해 다른 친구는 볼 수 없습니다. 다만 이 사이트를 운영하는 사람은 저장소를 다룰 수 있습니다. 그 점이 걸리면 직접 설치해 쓰는 편이 낫습니다.'));
-  return panel('쓰레드 연결', '@' + S.me, sync?.problem ? callout(sync.problem.expired ? 'danger' : 'warn', sync.problem.expired ? '연결이 더는 통하지 않습니다' : '마지막 수집에 실패했습니다', sync.problem.message) : null,
+  return panel('쓰레드 연결', '@' + S.me, sync?.problem?.blocked ? blocked() : sync?.problem ? callout(sync.problem.expired ? 'danger' : 'warn', sync.problem.expired ? '연결이 더는 통하지 않습니다' : '마지막 수집에 실패했습니다', sync.problem.message) : null,
     h('p', {}, sync?.at ? `10분마다 숫자를 받습니다. 마지막은 ${ago(sync.at)}입니다.` : '곧 첫 숫자를 받습니다.'),
     h('p', { class: 'muted' }, `연결은 ${md(A.dayOf(token.expires))}까지이고, 그 전에 스스로 늘립니다.`),
     sync?.errors?.length > 0 && fold('errors', `건너뛴 항목 ${sync.errors.length}개`, h('ul', {}, sync.errors.map(e => h('li', {}, e)))),
@@ -805,6 +907,7 @@ function render() {
   const open = new Set([...document.querySelectorAll('#main details[open][data-key]')].map(d => d.dataset.key));
   untip();
   document.title = `${TABS[tab] || '더보기'} · 쓰레드 1만`;
+  $('#explore-link').hidden = !S.web;
   $('#who').textContent = S.demo ? '가상 데이터' : S.me ? '@' + S.me : '';
   $('#nav').replaceChildren(...Object.entries(TABS).map(([k, v]) => h('li', {}, h('a', { href: '#' + k, 'aria-current': k === tab && 'page' }, v))));
   const asks = waiting().length;
@@ -815,8 +918,8 @@ function render() {
 }
 addEventListener('hashchange', () => { if (S) { render(); scrollTo(0, 0); } });
 document.addEventListener('visibilitychange', () => { if (S && !document.hidden) freshen(); });
-Promise.all([import('/analytics.mjs'), import('/coach.mjs'), import('/updates.mjs'), api('data')]).then(([a, c, u, d]) => {
-  A = a; C = c; U = u; absorb(d); rebuild(); loaded = clock();
+Promise.all([import('/analytics.mjs'), import('/coach.mjs'), import('/updates.mjs'), import('/cards.mjs'), api('data')]).then(([a, c, u, cards, d]) => {
+  A = a; C = c; U = u; Cards = cards; absorb(d); rebuild(); loaded = clock();
   render();
   freshen();
 }).catch(e => $('#main').replaceChildren(h('div', { class: 'stack' }, empty(e.message), h('div', {}, button('다시 시도', 'secondary', () => location.reload())))));

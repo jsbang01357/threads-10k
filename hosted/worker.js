@@ -19,20 +19,26 @@ const HEADERS = {
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 };
 // 로그인 화면을 그리는 데 필요한 파일. 개인 자료는 없다.
-const OPEN = new Set(['/login', '/login.js', '/sw.js', '/jds.css', '/app.css', '/manifest.webmanifest', '/icon-180.png', '/icon-512.png']);
+const PUBLIC = new Set(['/explore', '/explore.js', '/explore.css', '/cards.mjs', '/harvest.mjs']);
+const OPEN = new Set([...PUBLIC, '/login', '/login.js', '/sw.js', '/jds.css', '/app.css', '/manifest.webmanifest', '/icon-180.png', '/icon-512.png']);
 
 const json = (body, status = 200, extra = {}) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...HEADERS, ...extra } });
 
 async function page(req, env, url, now) {
+  if (url.pathname === '/dashboard') {
+    const target = await session(req, env, now) ? '/' : '/login';
+    return new Response(null, { status: 302, headers: { ...HEADERS, Location: target } });
+  }
   if (url.pathname.startsWith('/.well-known/')) { const book = guidebook(url); return json(book || { error: '찾을 수 없습니다.' }, book ? 200 : 404); }
   if (!OPEN.has(url.pathname) && !await session(req, env, now)) {
     // AI를 연결하다가 온 사람은 로그인한 뒤 허락 화면으로 돌아온다
-    const to = { '/': '/login', '/allow': '/login?to=' + encodeURIComponent('/allow' + url.search) }[url.pathname];
+    const to = { '/': '/explore', '/allow': '/login?to=' + encodeURIComponent('/allow' + url.search) }[url.pathname];
     return to ? new Response(null, { status: 302, headers: { ...HEADERS, Location: to } })
       : new Response('로그인이 필요합니다.', { status: 401, headers: HEADERS });
   }
   const file = await env.ASSETS.fetch(req), res = new Response(file.body, file);
   for (const [k, v] of Object.entries(HEADERS)) res.headers.set(k, v);
+  if (url.pathname === '/explore') res.headers.delete('X-Robots-Tag');
   res.headers.set('Cache-Control', 'private, no-cache');  // 바뀌지 않은 파일은 다시 받지 않는다
   return res;
 }
@@ -50,6 +56,11 @@ async function input(req, url) {
 
 async function api(req, env, url, now) {
   const name = url.pathname.slice(5), post = req.method === 'POST', d = post && await input(req, url);
+  // 공개 데이터는 공유 RSS의 열 두 개만 사용한다. 세션, 계정별 관심 말, 글감은 읽지 않는다.
+  if (name === 'public-trends' && req.method === 'GET') {
+    const { results } = await env.DB.prepare('SELECT q,last FROM trends WHERE last=(SELECT MAX(last) FROM trends WHERE last>?) ORDER BY size DESC,q LIMIT 12').bind(now - 86400).all();
+    return json({ trends: results }, 200, { 'Cache-Control': 'public, max-age=300' });
+  }
   if (post && name === 'login') return json({}, 200, { 'Set-Cookie': await login(req, env, d, now) });
   if (post && name === 'peek') return json(await peek(req, env, d, now));
   if (post && name === 'accept') return json({}, 200, { 'Set-Cookie': await accept(req, env, d, now) });

@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS replies(
   mine INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0,
   skip INTEGER NOT NULL DEFAULT 0);  -- 답하지 않고 넘긴 댓글
 CREATE INDEX IF NOT EXISTS replies_post ON replies(post_id);
+CREATE INDEX IF NOT EXISTS replies_ts ON replies(ts);  -- 화면을 열 때 최근 두 주만 읽는다
+CREATE INDEX IF NOT EXISTS replies_parent ON replies(parent_id);  -- 댓글에 이어진 답글을 찾는다
 CREATE TABLE IF NOT EXISTS contacts(username TEXT PRIMARY KEY, category TEXT, note TEXT);
 CREATE TABLE IF NOT EXISTS contact_totals(
   username TEXT PRIMARY KEY, incoming INTEGER, outgoing INTEGER, first_ts INTEGER, last_ts INTEGER);
@@ -58,6 +60,7 @@ CREATE TABLE IF NOT EXISTS outgoing(
   next INTEGER);        -- 다음에 잴 시각. 다 쟀으면 비운다
 CREATE INDEX IF NOT EXISTS outgoing_next ON outgoing(next) WHERE next IS NOT NULL;
 CREATE INDEX IF NOT EXISTS outgoing_ts ON outgoing(ts, id);  -- 전부 읽을 때 이어 읽는 차례
+CREATE INDEX IF NOT EXISTS outgoing_best ON outgoing(views) WHERE post_id IS NULL;  -- 잘 퍼진 내 댓글
 CREATE INDEX IF NOT EXISTS outgoing_views ON outgoing(IFNULL(views,-1), id);  -- 조회수 차례로 읽을 때
 CREATE TABLE IF NOT EXISTS lost(id TEXT PRIMARY KEY, at INTEGER NOT NULL);  -- 쓰레드에서 더는 보이지 않는 내 댓글과 알게 된 시각
 CREATE TABLE IF NOT EXISTS mined(  -- 내 댓글에서 찾은 글감의 근거

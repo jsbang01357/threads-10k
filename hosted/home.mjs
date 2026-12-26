@@ -7,7 +7,7 @@ import { Bad, OWNER } from './auth.mjs';
 import { collect, connect, disconnect, read } from './collect.mjs';
 import { changed, dump, everything, older } from './data.mjs';
 import { act } from './edits.mjs';
-import { listing, pickIds, stats } from './mine.mjs';
+import { dailyPicks, listing, pickIds, stats } from './mine.mjs';
 import { choose, greet } from './push.mjs';
 import { tool } from './tools.mjs';
 
@@ -28,7 +28,7 @@ const JOBS = {
   export: env => dump(env.DB),
   act: async (env, d, now) => { const names = await act(env.DB, d.name, d.body, now); return names ? changed(env.DB, names, now) : { reload: true }; },
   tool: (env, d, now) => tool(env.DB, d, now),
-  mine: (env, { ids, sum, ...d }) => ids ? pickIds(env.DB, ids) : sum ? stats(env.DB, d) : listing(env.DB, d),
+  mine: (env, { ids, sum, daily, ...d }, now) => daily ? dailyPicks(env.DB, now) : ids ? pickIds(env.DB, ids) : sum ? stats(env.DB, d) : listing(env.DB, d),
   collect: async (env, d, now) => {
     if (d.gentle) {  // 화면에서 부르면 1분에 한 번만
       const tried = await env.DB.prepare("SELECT value->>'tried' AS t FROM settings WHERE key='last_sync'").first('t');

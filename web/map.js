@@ -143,6 +143,21 @@ const swatch = c => h('i', { class: 'dot' + (c ? '' : ' hollow'), style: c && `-
 const dayOf = ts => new Date(ts * 1000).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric', timeZone: 'Asia/Seoul' });
 const titleOf = (p, k = 18) => line((p.text || '').split('\n').find(t => t.trim())?.replace(/^\[(.*)\]$/, '$1'), k);
 
+function reunionPanel() {
+  const { summary, people, shareable } = A.reunions(D, clock());
+  const { start, end, total, returning } = summary;
+  const alt = start+' ~ '+end+'에 수집한 댓글 작성 계정 '+n(total)+'개 중 다른 날 다른 글에서 다시 만난 계정 '+n(returning)+'개';
+  const list = people.map(g => h('li', {}, h('strong', {}, '@'+g.name+' · '+g.days.size+'일'),
+    h('div',{class:'row'}, [...g.posts].map(id => S.posts.find(p => p.id===id)).filter(Boolean).map(p =>
+      h('button',{class:'link clip',onclick:()=>detail(p)},line(p.text,40))))));
+  return panel('다시 만난 사람', '오늘까지 28일 · 지도 필터와 별도',
+    h('div',{class:'row between'},h('p',{},h('strong',{class:'reunion-total'},n(returning)), ' / '+n(total)+'계정'),
+      shareable && button('익명 카드 만들기','secondary',()=>dialog('다시 만난 사람',cardTools(k => Cards.reunionCard(summary,k),alt),empty('계정명과 댓글 내용은 넣지 않았어요.')))),
+    empty(md(start)+' ~ '+md(end)+' · 내 글에 다른 날, 다른 글로 다시 찾아온 계정이에요. 숨김과 넘긴 댓글은 뺐어요.'),
+    !shareable && empty('수집이 진행 중이거나 오류가 있거나, 5개 미만의 집단이 있으면 카드 저장을 쉬어요.'),
+    list.length>0 && fold('reunion-list','어떤 글에서 만났지?',h('ul',{class:'list'},list)));
+}
+
 function networkPage() {
   const box = h('div', { class: 'stack' }, h('p', { class: 'muted' }, '불러오는 중입니다.'));
   loadNet(box);
@@ -185,6 +200,7 @@ function paintNet(box) {
     net.view === 'post' && NET.posts.length > lay.posts.length && `사람이 많이 온 글 ${lay.posts.length}개만 그렸습니다.`,
     NET.summed && `${dayOf(NET.summed[1])} 이전 기록 일부는 계정별 합계뿐이라 횟수가 실제보다 적을 수 있습니다.`].filter(Boolean).join(' ');
   box.replaceChildren(...[
+    reunionPanel(),
     panel(`계정 ${n(NET.total)}개`, MAPS[net.view][1],
       h('div', { class: 'row between', style: 'margin-bottom:.75rem' },
         h('div', { class: 'seg', role: 'group', 'aria-label': '지도 보기' }, Object.entries(MAPS).filter(([k]) => k !== 'field' || sorts()).map(([k, v]) => h('button', { id: 'map-' + k, 'aria-pressed': String(k === net.view), onclick: () => go(k) }, v[0]))),

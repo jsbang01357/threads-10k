@@ -17,12 +17,12 @@ async function linked(t, now = NOW, plan = {}) {
   return { env, cookie, tick: (at = now, force) => using(t, () => collect(env, at, force)) };
 }
 
-test('로그인하지 않으면 로그인 화면 말고는 아무것도 보이지 않는다', async () => {
+test('공개 홈과 로그인 외에는 계정 자료를 인증 없이 열 수 없다', async () => {
   const env = setup();
   const home = await call(env, '/');
-  assert.deepEqual([home.status, home.headers.get('Location')], [302, '/login']);
+  assert.deepEqual([home.status, home.headers.get('Location')], [302, '/explore']);
   for (const p of ['/app.js', '/analytics.mjs', '/map.js', '/api/data', '/api/replies', '/api/account', '/config.json']) assert.equal((await call(env, p)).status, 401, p);
-  for (const p of ['/login', '/login.js', '/jds.css']) assert.equal((await call(env, p)).status, 200, p);
+  for (const p of ['/login', '/login.js', '/jds.css', '/explore', '/explore.js', '/cards.mjs', '/harvest.mjs', '/explore.css']) assert.equal((await call(env, p)).status, 200, p);
   for (const p of ['/api/idea', '/api/sync', '/api/token', '/api/account', '/api/logout']) assert.equal((await call(env, p, {})).status, 401, p);
   assert.match(home.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/);
 });
@@ -179,6 +179,25 @@ test('토큰이 죽으면 멈추고 이유를 남기고, 만료 전에 스스로
   assert.equal(JSON.parse(rows(env, "SELECT value FROM settings WHERE key='token'")[0].value).expires, NOW + 2 * H + 60 * D);
 });
 
+test('Meta가 막으면 바로 멈추고 할 일을 알려 주고, 풀리면 다시 모은다', async () => {
+  const t = threads({ posts: [1, 2, 3, 4, 5, 6, 7].map(i => ({ id: '' + i, text: '글 ' + i, ts: NOW - i * H })) }), { env, tick } = await linked(t);
+  await tick();
+  const sync = () => JSON.parse(rows(env, "SELECT value FROM settings WHERE key='last_sync'")[0].value);
+  const waiting = () => rows(env, 'SELECT id,next FROM outgoing ORDER BY id'), before = waiting();
+  const block = { status: 400, code: 200, subcode: 5258005, message: 'API access blocked.' };
+  t.fail = () => block; t.calls.length = 0;
+  await tick(NOW + 5 * H);
+  assert.deepEqual([t.calls.length, sync().at, sync().problem.blocked, sync().problem.expired], [1, NOW, true, false]);
+  assert.match(sync().problem.message, /Meta 개발자 사이트/);
+  t.fail = p => p.endsWith('/insights') && block; t.calls.length = 0;  // 모으는 도중에 막혀도 남은 것을 계속 묻지 않는다
+  await tick(NOW + 5 * H);
+  assert.ok(t.calls.filter(c => c.path.endsWith('/insights')).length <= 5);
+  assert.deepEqual([sync().problem.blocked, waiting()], [true, before]);
+  t.fail = null;
+  await tick(NOW + 6 * H);
+  assert.deepEqual([sync().problem, sync().at], [null, NOW + 6 * H]);
+});
+
 test('글감과 기록을 고친다', async () => {
   const env = setup(), cookie = await enter(env), send = (p, d) => call(env, '/api/' + p, d, { cookie });
   const table = r => Object.fromEntries(Object.entries(r.data.tables).map(([k, { c, r }]) => [k, r.map(x => Object.fromEntries(c.map((n, i) => [n, x[i]])))]));
@@ -211,6 +230,21 @@ test('화면 자료는 가볍게 보내고, 지난 댓글은 나눠 보낸다', 
   const parts = await Promise.all([0, 1, 2].map(k => get('replies?part=' + k)));
   assert.equal(new Set(parts.flatMap(p => p.tables.replies.r.map(r => r[0]))).size, 4100);
   assert.deepEqual((await get('replies?part=9')).tables.replies.r, []);
+});
+
+test('자주 읽는 표는 색인으로 읽고, 내 댓글은 넘칠 때만 따로 센다', async () => {
+  const env = setup(), cookie = await enter(env), raw = env.DB.raw, now = Math.floor(Date.now() / 1000), seen = [], prepare = env.DB.prepare;
+  env.DB.prepare = q => { seen.push(q); return prepare(q); };
+  const add = raw.prepare('INSERT INTO outgoing(id,ts,text,views) VALUES(?,?,?,?)'), get = async () => (await call(env, '/api/data', undefined, { cookie })).data, counts = () => seen.filter(q => q === 'SELECT COUNT(*) AS n FROM outgoing').length;
+  for (let i = 0; i < 4999; i++) add.run('o' + i, now - i, '댓글', i);
+  assert.deepEqual([(await get()).written, counts()], [4999, 0]);
+  const plan = q => raw.prepare('EXPLAIN QUERY PLAN ' + q).all().map(r => r.detail).join();
+  assert.match(plan(seen.find(q => /FROM replies WHERE ts>/.test(q))), /SEARCH replies USING INDEX replies_ts/);
+  assert.match(plan(seen.find(q => /views>=300/.test(q))), /SEARCH outgoing USING INDEX outgoing_best/);
+  assert.match(plan("SELECT text FROM replies WHERE parent_id='x' AND hidden=0 ORDER BY ts,id LIMIT 20"), /SEARCH replies USING INDEX replies_parent/);
+  for (let i = 4999; i < 5003; i++) add.run('o' + i, now - i, '댓글', i);
+  const d = await get();
+  assert.deepEqual([d.written, d.tables.outgoing.r.length, counts()], [5003, 5000, 1]);
 });
 
 test('지운 글은 더 재지 않고, 연장에 실패해도 수집은 계속한다', async () => {

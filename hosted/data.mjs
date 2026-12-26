@@ -26,22 +26,23 @@ const COLUMNS = {
   keywords: 'q',
   found: 'id,q,username,text,permalink,ts,seen,likes,replies,reposts',
 };
-const PART = 2000;
+const PART = 2000, WRITTEN = 5000;
 // 전부 보내지 않고 골라 보내는 표
 const pick = now => ({
   posts: 'posts WHERE gone IS NULL',
   // 한 달이 지난 조회수는 하루에 하나만 있으면 된다
   snapshots: `snapshots WHERE rowid IN (SELECT MAX(rowid) FROM snapshots GROUP BY post_id, IIF(at>${now - 30 * DAY}, at, at/${DAY}))`,
   replies: `replies WHERE ts>${now - 14 * DAY}`,  // 나머지는 관계망을 열 때 older()로 받는다
-  outgoing: 'outgoing ORDER BY ts DESC LIMIT 5000',
+  outgoing: `outgoing ORDER BY ts DESC LIMIT ${WRITTEN}`,
   best: 'outgoing WHERE post_id IS NULL AND views>=300 ORDER BY views DESC LIMIT 30',
   found: 'found ORDER BY likes IS NULL DESC, likes DESC, ts DESC LIMIT 100',
 });
 
-/** 저장소가 JSON까지 만들게 한다. Worker가 풀었다 다시 싸면 무료 요금제의 CPU 10ms를 넘기 쉽다. */
-async function pack(db, from) {
+/** 저장소가 JSON까지 만들게 한다. Worker가 풀었다 다시 싸면 무료 요금제의 CPU 10ms를 넘기 쉽다. count에는 표마다 보낸 줄 수를 담는다. */
+async function pack(db, from, count = {}) {
   const names = Object.keys(from), parts = names.map(n => COLUMNS[n].split(','));
-  const out = await db.batch(names.map((n, i) => db.prepare(`SELECT json_group_array(json_array(${parts[i].map(c => c.replace(/ AS .*/, ''))})) AS j FROM (SELECT * FROM ${from[n]})`)));
+  const out = await db.batch(names.map((n, i) => db.prepare(`SELECT json_group_array(json_array(${parts[i].map(c => c.replace(/ AS .*/, ''))})) AS j, COUNT(*) AS n FROM (SELECT * FROM ${from[n]})`)));
+  names.forEach((n, i) => { count[n] = out[i].results[0].n; });
   return `"tables":{${names.map((n, i) => `"${n}":{"c":${JSON.stringify(parts[i].map(c => c.replace(/.* AS /, '')))},"r":${out[i].results[0].j}}`)}}`;
 }
 const choose = (names, now) => Object.fromEntries(names.map(n => [n, pick(now)[n] || n]));
@@ -51,10 +52,14 @@ export const older = async (db, part) => `{${await pack(db, { replies: `replies 
 
 /** extra에는 모두가 함께 쓰는 자료(뜨는 이슈)를 넣어 부른다 */
 export async function everything(db, now, extra) {
-  const [tables, { results }, found, parts, written] = await Promise.all([pack(db, choose(Object.keys(COLUMNS), now)), db.prepare('SELECT key,value FROM settings').all(),
-    db.prepare('SELECT COUNT(*) AS n FROM found').first('n'), db.prepare(`SELECT MAX(rowid)/${PART}+1 AS n FROM replies`).first('n'), db.prepare('SELECT COUNT(*) AS n FROM outgoing').first('n')]);
+  const count = {};
+  const [tables, { results }, found, parts] = await Promise.all([pack(db, choose(Object.keys(COLUMNS), now), count), db.prepare('SELECT key,value FROM settings').all(),
+    db.prepare('SELECT COUNT(*) AS n FROM found').first('n'), db.prepare(`SELECT MAX(rowid)/${PART}+1 AS n FROM replies`).first('n')]);
+  // 내 댓글을 다 보냈으면 그 줄 수가 전체다. 넘칠 때만 따로 센다. 세는 것도 표 전체를 읽는 일이라 D1 하루 한도를 쓴다.
+  const written = count.outgoing < WRITTEN ? count.outgoing : await db.prepare('SELECT COUNT(*) AS n FROM outgoing').first('n');
   const s = Object.fromEntries(results.map(r => [r.key, JSON.parse(r.value)]));
   const head = { ...extra, web: true, now, me: s.username ?? null, sync: s.last_sync ?? null, token: s.token ?? null, views_at: s.views_at ?? null, backfill: !!s.token && s.replies_back !== 'done',
+    conversationPending: Object.entries(s).some(([key, v]) => key.startsWith('conversation:') && (v?.after || v?.retry)),
     found_total: found, written, parts: parts || 0, config: planOf(s.plan), planned: !!s.plan };
   return JSON.stringify(head).slice(0, -1) + `,${tables}}`;
 }

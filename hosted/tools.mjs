@@ -111,8 +111,17 @@ const TOOLS = {
   },
   list_ideas: {
     title: '글감 목록', about: '이미 적어 둔 글감과 초안. 새 글감을 내기 전에 겹치지 않는지 본다.',
-    input: { status: { type: 'string', enum: ['대기', '사용함', '보류'], default: '대기' }, limit: whole(200, 50) },
-    run: async ({ S }, a) => ({ 글감: S.ideas.filter(i => i.status === (a.status || '대기')).slice(0, some(a.limit, 200, 50)).map(i => ({ id: i.id, 제목: i.title, 본문: cut(i.body, 300), 소재: i.topic, 올릴날: i.due, 메모: i.reason })) }),
+    input: { status: { type: 'string', enum: ['대기', '사용함', '보류'], default: '대기' }, limit: whole(200, 50), topic: text,
+      cursor: { ...text, description: 'next_cursor 값. status와 topic은 같은 값으로 보낸다.' } },
+    run: async ({ S }, a) => {
+      const list = S.ideas.filter(i => i.status === (a.status || '대기') && (!a.topic || i.topic === a.topic));
+      const index = a.cursor == null ? 0 : list.findIndex(i => String(i.id) === a.cursor) + 1;
+      if (a.cursor != null && !index) throw new Bad('글감 목록이 달라졌습니다. 처음부터 다시 읽어 주세요.');
+      const page = list.slice(index, index + some(a.limit, 200, 50));
+      const more = index + page.length < list.length;
+      return { 전체: list.length, has_more: more, next_cursor: more ? String(page.at(-1).id) : null,
+        글감: page.map(i => ({ id: i.id, 제목: i.title, 본문: cut(i.body, 300), 소재: i.topic, 올릴날: i.due, 메모: i.reason })) };
+    },
   },
   check_draft: {
     title: '초안 점검', about: `초안을 내 옛 글과 견준다. 길이(${LIMIT}자), 닮은 옛 글과 그 성적, 첫 문장과 문체별 평소 조회수를 알려 준다. 저장하지 않는다.`,

@@ -69,7 +69,7 @@ export function threads(over = {}) {
     const u = new URL(url), path = u.pathname.slice(1), q = u.searchParams;
     t.calls.push({ path, url, auth: init.headers?.Authorization });
     const err = t.fail?.(path);
-    if (err) return Response.json({ error: { message: err.message, code: err.code } }, { status: err.status });
+    if (err) return Response.json({ error: { message: err.message, code: err.code, error_subcode: err.subcode } }, { status: err.status });
     const id = path.split('/')[1];
     if (path === 'v1.0/me') return Response.json({ id: '1', username: t.user });
     if (path === 'v1.0/me/threads') {
@@ -82,7 +82,11 @@ export function threads(over = {}) {
       return Response.json({ data: page.map(r => ({ ...r, timestamp: iso(r.ts) })), paging: from + size < t.replies.length ? { cursors: { after: String(from + size) } } : {} });
     }
     if (path.endsWith('/insights')) return Response.json({ data: Object.entries({ views: 100, likes: 3, replies: (t.talk[id] || []).length, reposts: 0, quotes: 0, shares: 0, ...t.views[id] }).map(([name, value]) => ({ name, values: [{ value }] })) });
-    if (path.endsWith('/conversation')) return Response.json({ data: (t.talk[id] || []).map(r => ({ ...r, timestamp: iso(r.ts) })) });
+    if (path.endsWith('/conversation')) {
+      const rows = t.talk[id] || [], start = Number(q.get('after') || 0), end = start + Number(q.get('limit') || 100);
+      return Response.json({ data: rows.slice(start, end).map(r => ({ ...r, timestamp: iso(r.ts) })),
+        ...(end < rows.length && { paging: { next: 'https://example.test/', cursors: { after: String(end) } } }) });
+    }
     if (path === 'oauth/access_token') return Response.json({ access_token: 'short-token-0123456789', user_id: 1 });
     if (path === 'access_token') return Response.json({ access_token: 'long-token-01234567890', expires_in: 60 * D });
     if (path === 'refresh_access_token') return Response.json({ access_token: 'renewed-token-0123456789', expires_in: 60 * D });

@@ -11,10 +11,13 @@ const METRICS = ['views', 'likes', 'replies', 'reposts', 'quotes', 'shares'];
 const POST = 'id,media_type,permalink,text,topic_tag,timestamp,is_quote_post';
 const REPLY = 'id,text,username,permalink,timestamp,replied_to,is_reply_owned_by_me,hide_status';
 export class ApiError extends Error {
-  constructor(message, status, code) { super(message); this.status = status; this.code = code; }
+  constructor(message, status, code, blocked = false) { super(message); Object.assign(this, { status, code, blocked }); }
 }
+// Meta가 앱이나 개발자 계정을 막은 것. 토큰을 새로 받아도 풀리지 않으므로 할 일을 따로 알려 준다.
+const isBlocked = e => e?.error_subcode == 5258005 || /^API access blocked/i.test(e?.message);
+const BLOCKED = 'Meta가 API를 막았습니다. 앱을 만든 계정으로 Meta 개발자 사이트에 들어가 계정 확인이나 제한 안내가 있는지 봐 주세요. 토큰은 새로 받지 않아도 되고, 풀리면 저절로 다시 모읍니다.';
 // 토큰이 죽었거나 한도에 걸리면 남은 일도 똑같이 실패한다
-const fatal = e => !(e instanceof ApiError) || [401, 429].includes(e.status) || [4, 17, 32, 190, 613].includes(e.code);
+const fatal = e => !(e instanceof ApiError) || e.blocked || [401, 429].includes(e.status) || [4, 17, 32, 190, 613].includes(e.code);
 
 export class Api {
   constructor(token, base = BASE, fetcher = fetch) { Object.assign(this, { token, base, fetcher, left: CALLS }); }
@@ -27,6 +30,7 @@ export class Api {
       res = await (0, this.fetcher)(url, { headers: inUrl ? {} : { Authorization: 'Bearer ' + this.token }, signal: AbortSignal.timeout(20000) });
       body = await res.json();
     } catch { throw new ApiError('쓰레드에 연결하지 못했습니다.', res?.status); }
+    if (isBlocked(body.error)) throw new ApiError(BLOCKED, res.status, body.error.code, true);
     if (!res.ok || body.error) throw new ApiError(String(body.error?.message || '알 수 없는 오류').replaceAll(this.token, '***').slice(0, 200), res.status, body.error?.code);
     return body;
   }
@@ -97,25 +101,55 @@ async function posts(db, api, now, errors) {
 }
 
 async function measure(db, api, now, force, me, errors) {
-  const { results } = await db.prepare(`SELECT id,ts,replies_synced,(SELECT at FROM snapshots WHERE post_id=posts.id ORDER BY at DESC LIMIT 1) AS last FROM posts WHERE gone IS NULL ORDER BY ts DESC`).all();
-  const due = results.filter(p => p.last == null || now - p.last >= (force && now - p.ts < 2 * DAY ? MIN : gap(now - p.ts) - 2 * MIN));
+  const { results } = await db.prepare(`SELECT id,ts,replies_synced,(SELECT value FROM settings WHERE key='conversation:'||posts.id) AS progress,(SELECT at FROM snapshots WHERE post_id=posts.id ORDER BY at DESC LIMIT 1) AS last FROM posts WHERE gone IS NULL ORDER BY ts DESC`).all();
+  for (const p of results) p.progress = JSON.parse(p.progress || 'null');
+  const due = results.filter(p => p.progress?.after || p.progress?.retry || p.last == null || now - p.last >= (force && now - p.ts < 2 * DAY ? MIN : gap(now - p.ts) - 2 * MIN));
   let done = 0;
   const one = async p => {
     try {
       const m = await api.insights(p.id);
       if (m.views == null) return;
       const batch = [db.prepare(`INSERT OR REPLACE INTO snapshots(post_id,at,${METRICS}) VALUES(?,?,?,?,?,?,?,?)`).bind(p.id, now, ...METRICS.map(k => m[k] ?? null))];
-      if ((m.replies || 0) !== p.replies_synced) {
-        if (m.replies) {
-          const { data = [] } = await api.get(`v1.0/${p.id}/conversation`, { fields: REPLY, limit: 100, reverse: true });
-          for (const r of data) {
-            const mine = !!r.is_reply_owned_by_me || r.username === me;
-            batch.push(db.prepare(`INSERT INTO replies(id,post_id,parent_id,username,text,ts,permalink,mine,hidden) VALUES(?,?,?,?,?,?,?,?,?)
-              ON CONFLICT(id) DO UPDATE SET text=excluded.text, hidden=excluded.hidden`)
-              .bind(r.id, p.id, r.replied_to?.id || p.id, r.username || (mine ? me : null), r.text || '', stamp(r.timestamp), r.permalink ?? null, +mine, +['HIDDEN', 'BLOCKED', 'COVERED'].includes(r.hide_status)));
+      const key = 'conversation:' + p.id;
+      let after = p.progress?.after;
+      const target = after ? p.progress.target : m.replies;
+      // 기존 큰 글은 한 번 다시 확인한다. 중간에는 수집을 시작했을 때의 건수를 유지한다.
+      if (target != null && (after || p.progress?.retry || target !== p.replies_synced || (target > 100 && !p.progress))) {
+        for (let page = 0; page < 2; page++) {
+          let response;
+          try {
+            response = !target ? { data: [] } : await api.get(`v1.0/${p.id}/conversation`, { fields: REPLY, limit: 100, reverse: true, ...(after && { after }) });
+          } catch (e) {
+            if (after && e.code === 100) await write(db, key, { retry: true }).run();
+            throw e;
           }
+          const { data, paging } = response;
+          const next = paging?.next || data?.length >= 100 ? paging?.cursors?.after : null;
+          if (!Array.isArray(data) || (paging?.next && !next) || (next && after === next)) {
+            await write(db, key, { retry: true }).run();
+            throw new ApiError('댓글을 이어 읽지 못했습니다. 다음에 다시 확인합니다.');
+          }
+          // 한 명당 한 쿼리씩 보내지 않도록 몇 행씩 묶는다. 페이지 위치도 같은 batch로 저장한다.
+          for (let i = 0; i < data.length; i += 10) {
+            const rows = data.slice(i, i + 10).map(r => {
+              const mine = !!r.is_reply_owned_by_me || r.username === me;
+              return [r.id, r.replied_to?.id || p.id, r.username || (mine ? me : null), r.text || '', stamp(r.timestamp),
+                r.permalink ?? null, +mine, +['HIDDEN', 'BLOCKED', 'COVERED'].includes(r.hide_status)];
+            });
+            batch.push(db.prepare(`INSERT INTO replies(id,post_id,parent_id,username,text,ts,permalink,mine,hidden)
+              SELECT value->>0,?,value->>1,value->>2,value->>3,value->>4,value->>5,value->>6,value->>7 FROM json_each(?) WHERE true
+              ON CONFLICT(id) DO UPDATE SET text=excluded.text, hidden=excluded.hidden, username=excluded.username, mine=excluded.mine, parent_id=excluded.parent_id`)
+              .bind(p.id, JSON.stringify(rows)));
+          }
+          if (!next) {
+            batch.push(db.prepare('UPDATE posts SET replies_synced=? WHERE id=?').bind(target, p.id));
+            if (p.progress || after || target >= 100) batch.push(write(db, key, { at: now, retry: target !== m.replies }));
+            break;
+          }
+          batch.push(write(db, key, { after: next, target }));
+          if (api.left <= 12) break;
+          after = next;
         }
-        batch.push(db.prepare('UPDATE posts SET replies_synced=? WHERE id=?').bind(m.replies || 0, p.id));
       }
       await db.batch(batch);
       done++;
@@ -124,7 +158,7 @@ async function measure(db, api, now, force, me, errors) {
       errors.push('글 하나를 재지 못했습니다: ' + e.message);
     }
   };
-  // 팔로워와 답글을 잴 몫을 남긴다. 글 하나에 많으면 두 번 묻는다.
+  // 팔로워와 답글을 잴 몫을 남긴다. 둘째 쪽은 남은 호출 수를 확인하고 받는다.
   for (let i = 0; i < due.length && api.left >= 20; i += 5) await Promise.all(due.slice(i, i + 5).map(one));
   return done;
 }
@@ -233,7 +267,7 @@ export async function collect(env, now, force = false) {
     await outgoing(db, api, now, force);
   } catch (e) {
     if (!(e instanceof ApiError)) throw e;
-    problem = { message: e.message, expired: e.code === 190 || e.status === 401 };
+    problem = { message: e.message, expired: e.code === 190 || e.status === 401, ...(e.blocked && { blocked: true }) };
   }
   const before = await read(db, 'last_sync');
   await write(db, 'last_sync', { at: problem ? before?.at ?? null : now, tried: now, updated: done, calls: CALLS - api.left, errors: errors.slice(0, 5), problem }).run();

@@ -154,6 +154,7 @@ test('조회수가 높은 것만 고르지 않고, 묻힌 이야기와 이미 �
   const ids = async a => { const r = await use('find_reply_idea_candidates', a); assert.ok(!r.오류, r.오류); return r.후보.map(c => c.id); };
   const gems = await use('find_reply_idea_candidates', { mode: 'hidden_gems' });
   assert.deepEqual(gems.후보.map(c => c.id).sort(), ['blank', 'low']);
+  assert.doesNotMatch(gems.후보.find(c => c.id === 'blank').고른까닭, /낮지만/);
   assert.ok(gems.후보.every(c => c.댓글 && c.고른까닭 && 'id' in c && '조회수' in c));
   assert.deepEqual([gems.분석범위.읽은댓글, gems.분석범위.전수, gems.분석범위.지표없음, gems.분석범위.같은말이라뺌], [74, true, 1, 1]);
   assert.equal((await ids({ mode: 'high_performing' }))[0], 'hit');
@@ -231,7 +232,7 @@ test('있던 도구와 요청문은 이름과 입력이 그대로이고, 새 요
   const { env, key } = await owner(), { tools } = (await rpc(env, key, 'tools/list')).data.result, props = n => Object.keys(tools.find(t => t.name === n).inputSchema.properties);
   assert.deepEqual(tools.map(t => t.name).filter(n => !/repl(y|ies)|overlap/.test(n) || n === 'list_best_replies'), ['get_status', 'list_posts', 'get_post', 'compare_formats', 'list_comments', 'list_best_replies', 'list_trends', 'list_ideas', 'check_draft', 'save_idea']);
   for (const k of ['title', 'body', 'topic', 'due', 'hour', 'reason']) assert.ok(props('save_idea').includes(k));
-  assert.deepEqual(props('list_ideas'), ['status', 'limit']);
+  assert.deepEqual(props('list_ideas'), ['status', 'limit', 'topic', 'cursor']);
   for (const t of tools) assert.ok(t.annotations.readOnlyHint === (t.name !== 'save_idea') && t.description && t.inputSchema.type === 'object', t.name);
   const { prompts } = (await rpc(env, key, 'prompts/list')).data.result;
   assert.deepEqual(prompts.map(p => p.name), ['find_ideas', 'weekly_review', 'polish_draft', 'mine_reply_ideas', 'learn_voice']);

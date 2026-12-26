@@ -4,6 +4,7 @@
  * 찾기는 FTS5를 쓰지 않는다. "시험" 같은 두 글자 말을 놓치고, 가상 표가 있으면 D1을 내보낼 수 없다.
  */
 import { DAY, dayOf, median } from '../web/analytics.mjs';
+import { harvest } from '../web/harvest.mjs';
 import { bag, near } from '../web/coach.mjs';
 import { Bad, b64, unb64 } from './auth.mjs';
 
@@ -265,13 +266,29 @@ async function written(db) {
   return { list, used };
 }
 
+export async function dailyPicks(db, now) {
+  // 5천 개의 본문을 매번 Worker로 보내지 않고 날짜마다 다른 표본을 고른다. 표본을 먼저 뽑고 거기서만 거른다. 5천 개를 다 거르면 D1이 거의 두 배를 읽는다.
+  const salt = Math.floor((now + 9 * 3600) / DAY) % 10006 + 1;
+  const { results } = await db.prepare(`SELECT o.id,o.ts,o.text,o.views,o.permalink FROM
+    (SELECT id AS pick,(ts % 10007) * ? % 10007 AS turn FROM (SELECT id,ts FROM outgoing ORDER BY ts DESC, id DESC LIMIT 5000) ORDER BY turn, id DESC LIMIT 480)
+    JOIN outgoing o ON o.id=pick WHERE o.text<>'' AND NOT EXISTS(SELECT 1 FROM lost l WHERE l.id=o.id)
+    AND NOT EXISTS(SELECT 1 FROM posts p WHERE p.id=o.post_id AND p.gone IS NOT NULL)
+    AND NOT EXISTS(SELECT 1 FROM replies r WHERE r.id=o.id AND r.hidden=1)
+    AND o.id NOT IN (SELECT value FROM mined,json_each(reply_ids) WHERE value IS NOT NULL)
+    ORDER BY turn, o.id DESC`).bind(salt).all();
+  const [posts, ideas] = await db.batch([db.prepare("SELECT text FROM posts WHERE text<>''"), db.prepare('SELECT title,body FROM ideas')]);
+  const old = [...posts.results.map(p => p.text), ...ideas.results.flatMap(i => [i.title, i.body])];
+  return { picks: harvest(results, old, dayOf(now), 12), scanned: results.length };
+}
+
 export async function candidates(db, a) {
   const mode = one(a.mode, 'mode', MODES), limit = some(a.limit, 'limit', 60, 30), page = some(a.page, 'page', 50, 1), again = flag(a.include_used);
-  const [rows, got, old] = await Promise.all([every(db, where(a), 'o.text,o.permalink,o.post_id,o.len,o.views,o.likes'), coverage(db), written(db)]);
+  const [rows, got, old] = await Promise.all([every(db, where(a), 'o.text,o.permalink,o.post_id,o.len,o.views,o.likes,EXISTS(SELECT 1 FROM lost WHERE id=o.id) AS lost'), coverage(db), written(db)]);
   const seen = rows.filter(r => r.views != null).map(r => r.views).sort((x, y) => x - y), mid = median(seen) ?? 0, rank = v => { let lo = 0, hi = seen.length; while (lo < hi) { const m = (lo + hi) >> 1; if (seen[m] < v) lo = m + 1; else hi = m; } return seen.length ? lo / seen.length : 0; };
   const keys = new Set(), pool = [];
   let usedCount = 0, twice = 0, tiny = 0, polite = 0;
   for (const r of rows) {
+    if (r.lost) continue;
     const k = same(r.text);
     if (k.length < 5) { tiny++; continue; }
     if (keys.has(k)) { twice++; continue; }
@@ -298,7 +315,7 @@ export async function candidates(db, a) {
   };
   const LISTS = {
     high_performing: () => top(pool.filter(r => r.rank >= .9 && r.size >= 8), r => r.views).map(r => [r, place(r)]),
-    hidden_gems: () => spread(top(pool.filter(r => (r.views == null || r.views <= mid) && r.size >= 25 && (deep(r) || r.size >= 60)), meaty)).map(r => [r, `${place(r)}. 조회수는 낮지만 ${r.kinds.size ? '눈에 띄는 말이 있음: ' + r.signs.map(s => s[1]).join(', ') : '길게 씀'}`]),
+    hidden_gems: () => spread(top(pool.filter(r => (r.views == null || r.views <= mid) && r.size >= 25 && (deep(r) || r.size >= 60)), meaty)).map(r => [r, `${place(r)}. ${r.views == null ? '미측정 댓글 중 ' : '조회수는 낮지만 '}${r.kinds.size ? '눈에 띄는 말이 있음: ' + r.signs.map(s => s[1]).join(', ') : '길게 씀'}`]),
     long_form: () => { const long = top(pool, r => r.len).slice(0, Math.max(limit * page, Math.ceil(pool.length * .1))).filter(r => r.len >= 60); return spread(long).map(r => [r, `${r.len}자로 길게 쓴 댓글`]); },
     short_humor: () => spread(top(pool.filter(r => r.len <= 45 && r.kinds.has('드립')), r => (r.rank ?? .5) + Math.min(5, r.likes ?? 0) / 5 + /알고 ?보니|갑자기|근데|인 ?줄|였음|실화/.test(r.text) / 2)).map(r => [r, `짧고 웃음이나 반전 표시가 있음: ${r.signs.find(s => s[0] === '드립')[1]}`]),
   };

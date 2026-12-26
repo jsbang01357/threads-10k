@@ -147,3 +147,19 @@ code{overflow-wrap:anywhere}
   .tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
   .tabs b{position:absolute;top:.3rem;left:calc(50% + .35rem);min-width:1.15rem;padding:0 .3rem;border-radius:999px;background:var(--jds-danger);color:var(--jds-surface);font-size:.6875rem;line-height:1.15rem;text-align:center}
 }
+.harvest,.harvest-grid,.card-tools{display:grid;gap:.8rem;min-width:0}
+.harvest-grid{grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr))}
+.harvest-grid button{display:grid;grid-template-rows:auto 1fr auto;gap:.85rem;text-align:left;min-width:0;background:var(--jds-surface-2);border:1px solid var(--jds-line);color:var(--jds-text);padding:1rem;border-radius:16px;cursor:pointer;font:inherit}
+.harvest-grid button:hover{border-color:var(--jds-accent-text)}
+.harvest-grid .clip{-webkit-line-clamp:3;overflow-wrap:anywhere;align-self:start}
+.harvest-go,.reunion-total{color:var(--jds-accent-text);font-size:.875rem;font-weight:700}
+.reunion-total{font-size:2rem}
+.card-preview canvas{display:block;width:min(100%,20rem);height:auto;margin:auto;border-radius:1.1rem}
+.card-tools select,.j-dialog .row select{width:auto;max-width:100%}
+@media(max-width:38rem){.harvest-grid{grid-template-columns:1fr}.harvest-grid button{padding:.8rem;gap:.4rem}.harvest-grid .clip{-webkit-line-clamp:2}}
+.idea-filters{display:flex;align-items:end;gap:.6rem;flex-wrap:wrap}
+.idea-filters label{display:grid;gap:.35rem;flex:1 1 12rem;min-width:0;font-size:.875rem;font-weight:600}
+.idea-filters label:nth-child(2){flex-grow:2}
+.idea-filters :is(select,input){min-width:0;width:100%;font-weight:400}
+.idea-filters+*{margin-top:.75rem}
+@media(max-width:40rem){.idea-filters label:first-child{flex-basis:100%}.idea-filters label:nth-child(2){flex-basis:8rem}}

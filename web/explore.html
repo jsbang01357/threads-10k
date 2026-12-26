@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Threads 10k · 오늘은 뭐 쓰지?</title>
+<meta name="description" content="매일 바뀌는 쓰레드 글감과 한국 급상승 검색어, 내 댓글에서 한 편을 만드는 무료 글쓰기 도구.">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="/icon-180.png">
+<link rel="stylesheet" href="/explore.css">
+</head>
+<body>
+<header>
+  <a class="logo" href="#top"><img src="/icon-180.png" width="36" height="36" alt="">Threads 10k</a>
+  <nav><a href="#trends" data-en="Trends">트렌딩</a><a href="#write" data-en="Write">글쓰기</a><a href="#tips" data-en="Tips">꿀팁</a></nav>
+  <button id="lang" type="button">EN</button>
+  <a class="login" href="/login" data-en="Log in">로그인</a>
+</header>
+<main id="top">
+  <div class="intro"><div><span class="date" id="date"></span><h1 data-en="What should I post today?">오늘은 뭐 쓰지?</h1></div>
+    <p data-en="Free to try. No account or AI key needed.">로그인 없이, 유료 AI 없이 바로 써봐요.</p></div>
+  <div class="pair">
+    <section class="prompt">
+      <div class="cap"><h2 data-en="Daily prompts">오늘의 글감</h2><span id="index"></span></div>
+      <div id="filters" role="group" aria-label="글감 주제"></div>
+      <div class="question" aria-live="polite"><h3 id="idea"></h3><p id="hint"></p></div>
+      <div class="actions"><button id="begin" data-en="Start writing →">이걸로 쓰기 →</button><button class="glass" id="another" data-en="Shuffle ↻">다른 글감 ↻</button></div>
+    </section>
+    <section class="trends" id="trends">
+      <div class="cap"><h2 data-en="Trending in Korea">한국 트렌딩</h2><a href="https://trends.google.com/trending?geo=KR" rel="noopener noreferrer" target="_blank">Google Trends ↗</a></div>
+      <p id="stamp" class="muted" role="status">급상승 검색어를 불러오는 중…</p>
+      <ol id="topics"></ol>
+      <button id="expand" class="plain" hidden></button>
+    </section>
+  </div>
+  <section class="editor" id="write">
+    <div class="cap"><h2 data-en="From a reply to a post">댓글에서 한 편</h2><button class="plain" id="sample" data-en="Next example ↻">다른 예시 ↻</button></div>
+    <p class="muted" data-en="Use your own writing. Text stays in this tab. Remove names and personal details before sharing.">내가 쓴 댓글로 해보세요. 입력한 글은 이 탭에서만 처리해요. 공유 전엔 이름과 개인 정보를 지워주세요.</p>
+    <div class="work">
+      <div>
+        <label for="source" id="sourceLabel"></label>
+        <textarea id="source" rows="4" maxlength="2400" spellcheck="false" autocomplete="off"></textarea>
+        <div class="actions"><button class="soft" id="extract" data-en="Use this reply →">이 댓글로 쓰기 →</button><button class="plain" id="own" data-en="Start fresh">직접 입력</button></div>
+        <p class="help" id="coach"></p>
+      </div>
+      <div>
+        <div class="cap"><label for="draft" data-en="My draft">내가 쓸 글</label><span id="length"></span></div>
+        <textarea id="draft" rows="6" spellcheck="false" autocomplete="off"></textarea>
+        <div class="actions"><button id="copy" data-en="Copy">본문 복사</button><button id="preview" class="soft" data-en="Preview card">카드 미리보기</button></div>
+        <p class="muted" id="status" role="status"></p>
+      </div>
+    </div>
+    <div id="result" hidden><div id="art"></div><div class="actions"><button class="soft" id="color" data-en="Change color">색 바꾸기</button><a id="download" download="threads-10k.png" data-en="Save PNG">PNG 저장</a></div></div>
+  </section>
+  <section id="tips"><h2 data-en="Writing tips">쓰레드 글쓰기 꿀팁</h2><div id="lessons"></div></section>
+</main>
+<footer><div><b>Threads 10k</b><p data-en="An independent, open-source tool for Threads writers.">쓰레드에 글 쓰는 사람을 위한 독립 오픈소스 프로젝트</p></div>
+<a class="back" href="/dashboard" data-en="My dashboard">내 대시보드</a><a href="https://github.com/jsbang01357/threads-10k" target="_blank" rel="noopener noreferrer">GitHub ↗</a></footer>
+<script type="module" src="/explore.js"></script>
+</body>
+</html>
