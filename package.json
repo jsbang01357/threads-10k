@@ -2,7 +2,7 @@
   "name": "threads-10k",
   "version": "4.0.0",
   "private": true,
-  "description": "내 쓰레드 기록을 스스로 모아 1만 팔로워까지 돕는 개인용 웹앱",
+  "description": "Self-hosted Threads MCP server and growth analytics on Cloudflare Workers Free Tier ($0/mo)",
   "license": "MIT",
   "type": "module",
   "engines": { "node": ">=22.15" },
@@ -22,7 +22,7 @@
   "devDependencies": { "wrangler": "4.177.0" },
   "cloudflare": {
     "bindings": {
-      "PASSWORD": { "description": "처음 로그인할 비밀번호이자 토큰을 잠그는 열쇠입니다. `openssl rand -base64 24`로 만든 긴 값을 넣고 따로 적어 두세요." }
+      "PASSWORD": { "description": "Initial login password and encryption key for stored tokens. Generate a strong value with `openssl rand -base64 24` and save it in a password manager." }
     }
   }
 }

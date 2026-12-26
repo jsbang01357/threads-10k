@@ -20,15 +20,15 @@ console.log(inbox(data));                 // now r2 remains
 console.log(analyze('inbox', data, { explain: true }));
 ~~~
 
-## 입력과 결과
+## Input & Output
 
-Playground에서 가상 JSON을 고쳐 보고, 열 이름을 맞춰 변환한 뒤 결과와 코드를 따로 저장하세요. 화면은 파일 5 MB, 표마다 5,000행까지 지원합니다. 큰 파일은 로컬 CLI로 실행하세요. 이름과 원문이 담기는 결과, 백업, 그래프는 비공개로 보관하세요. 버그 제보에는 질문함에서 만든 합성 테스트를 먼저 실행해 보고 쓰세요.
+Edit synthetic JSON in the Playground, map custom column names, and export both results and code. The browser Playground supports files up to 5 MB and 5,000 rows per table — use the local CLI for larger exports. Keep outputs, backups, and full graphs containing usernames or raw text private. When filing a bug report, run the synthetic inbox reproduction test first.
 
-- `me`는 작성자명이고 `now`, `ts`, `at`은 UTC 초입니다. ID는 표마다 고유한 문자열입니다. 조회수 0과 미측정 null은 다릅니다.
-- `posts[]`는 내 글로 id, ts, text를 담습니다. `replies[]`는 받은 댓글과 내가 단 답변으로 id, post_id, parent_id, username, text, ts를 담습니다. 최상위 댓글은 parent_id가 post_id와 같습니다. 이름이 바뀌면 다른 계정으로 집계될 수 있습니다.
-- `outgoing[]`은 내가 쓴 댓글로 id, text, views를 담습니다. `previous[]`는 제외할 이전 본문, `limit`은 후보 수 1~20입니다. `snapshots[]`는 post_id, at, views를 담습니다.
-- `convert(raw, { id: "commentId", ts: "createdAt" })`는 표의 열 이름을 바꿉니다. 이름만 바꾸며 값은 그대로입니다. `fromExport(raw, now)`는 Threads 10k 2.2 백업의 필요한 열을 골라냅니다. Meta 원본 아카이브는 직접 매핑해야 합니다. 백업의 기준 시각은 기본적으로 실행 시각입니다.
-- `analyze(recipe, raw, { mapping, now, explain: true })`는 백업을 자동 인식합니다. value와 scope에 결과와 입력 범위가 들어갑니다. partial이 true면 일부 자료이고 null이면 수집 상태를 모릅니다. 질문함은 rows에 제외 사유와 찾은 답변 ID도 담습니다. 입력이 불완전하면 실제 답변이 빠질 수 있습니다.
+- `me` is your username; `now`, `ts`, and `at` are UTC epoch seconds. IDs must be unique strings per table. Observed `0` views and unmeasured `null` views are distinct.
+- `posts[]` holds your posts (`id`, `ts`, `text`). `replies[]` holds incoming comments and your answers (`id`, `post_id`, `parent_id`, `username`, `text`, `ts`). Top-level comments have `parent_id === post_id`. Renamed accounts may be counted separately.
+- `outgoing[]` holds replies you wrote (`id`, `text`, `views`). `previous[]` lists prior texts to exclude; `limit` is candidate count `1–20`. `snapshots[]` holds `post_id`, `at`, `views`.
+- `convert(raw, { id: "commentId", ts: "createdAt" })` renames table columns without altering values. `fromExport(raw, now)` extracts the required columns from a Threads 10k 2.2+ export JSON (raw Meta archives must be mapped manually). Default reference time is current execution time.
+- `analyze(recipe, raw, { mapping, now, explain: true })` auto-detects Threads 10k exports and returns `value` + `scope`. `partial: true` marks incomplete data (`null` means unknown). Inbox results include `rows` with exclusion reasons and matched answer IDs. Incomplete inputs may miss real answers.
 
 | Function | Use |
 | --- | --- |
@@ -76,6 +76,6 @@ if (card) document.body.append(card);
 
 SVG previews show the first 40 nodes by default. The PNG canvas is 1080×1350, with three themes. A draft too long for the card returns null. For personal reader summaries, check group sizes and data completeness before sharing. Font sizing adapted from Dun-sin/Threstagram under MIT. License included in cards.mjs.
 
-## 포크와 예제 ZIP
+## Fork & Example ZIP
 
-저장소 루트에서 `npm run sdk`, `npm run sdk:test`, `npm run sdk:pack`을 실행하세요. 원본은 web 폴더에 있습니다. sdk/dist는 빌드 결과물입니다. 릴리스의 예제 ZIP은 빌드된 모듈을 포함합니다. 압축을 풀고 package 폴더에서 `node example.mjs`, `node --test check.test.mjs`, `node cli.mjs --help`를 실행하세요. GitHub에 공개한 앱 전체를 포크하면 개인 대시보드와 MCP도 함께 쓸 수 있습니다.
+From the repository root, run `npm run sdk`, `npm run sdk:test`, and `npm run sdk:pack`. Source modules live in `web/` and built output goes to `sdk/dist/`. The GitHub release example ZIP includes prebuilt modules — unzip it and run `node example.mjs`, `node --test check.test.mjs`, and `node cli.mjs --help` inside `package/`. Fork the full repository to self-host the dashboard and remote MCP server on Cloudflare Workers.
