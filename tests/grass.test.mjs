@@ -5,9 +5,12 @@ import {
   availableYears,
   buildGrassSvg,
   computeStats,
+  extractZipEntries,
   extractZipJson,
   mergeExports,
   parseExport,
+  parseHtmlExport,
+  parseMetaHtmlDate,
   sampleData,
 } from '../web/grass.mjs';
 
@@ -201,8 +204,65 @@ test('buildGrassSvg, computeStats, availableYears: 통계·연도 필터·원문
   assert.ok(sample.posts.length > 0 && sample.replies.length > 0);
 });
 
+test('parseHtmlExport: Meta 기본 HTML 파싱, UTC-8→KST 보정, 글/댓글 분리, 같은 분 중복 보존', () => {
+  assert.equal(parseMetaHtmlDate('Sep 08, 2026 8:48 pm'), Math.floor(Date.parse('2026-09-09T04:48:00Z') / 1000));
+  assert.equal(parseMetaHtmlDate('Dec 26, 2026 1:52 am'), Math.floor(Date.parse('2026-12-26T09:52:00Z') / 1000));
+  assert.equal(parseMetaHtmlDate('2026년 9월 8일 오후 8:48'), Math.floor(Date.parse('2026-09-09T04:48:00Z') / 1000));
+
+  const html = `<html><body>
+    <div class="pam _3-95 _2ph- _a6-g uiBoxWhite noborder">
+      <h2 class="_3-95 _2pim _a6-h _a6-i">PRIVATE_POST_BODY</h2>
+      <div class="_3-95 _a6-p"><table><tr><td><div class="_a6-q">Who can reply and quote?</div><div><div class="_a6-q">everyone</div></div></td></tr></table></div>
+      <div class="_3-94 _a6-o">Sep 08, 2026 8:48 pm</div>
+    </div>
+    <div class="pam _3-95 _2ph- _a6-g uiBoxWhite noborder">
+      <h2 class="_3-95 _2pim _a6-h _a6-i">PRIVATE_REPLY_1</h2>
+      <div class="_3-95 _a6-p"><table><tr><td><div class="_a6-q">Is reply</div><div><div class="_a6-q">true</div></div></td></tr><tr><td><div class="_a6-q">In reply to</div><div><div class="_a6-q">secret_person</div></div></td></tr></table></div>
+      <div class="_3-94 _a6-o">Dec 26, 2026 1:52 am</div>
+    </div>
+    <div class="pam _3-95 _2ph- _a6-g uiBoxWhite noborder">
+      <h2 class="_3-95 _2pim _a6-h _a6-i">PRIVATE_REPLY_2_SAME_MINUTE</h2>
+      <div class="_3-95 _a6-p"><table><tr><td><div class="_a6-q">Is reply</div><div><div class="_a6-q">true</div></div></td></tr></table></div>
+      <div class="_3-94 _a6-o">Dec 26, 2026 1:52 am</div>
+    </div>
+  </body></html>`;
+
+  const parsed = parseHtmlExport(html, 'threads/threads_and_replies.html');
+  assert.equal(parsed.source, 'meta-html');
+  assert.equal(parsed.splitKnown, true);
+  assert.equal(parsed.posts.length, 1);
+  assert.equal(parsed.replies.length, 2);
+
+  const merged = mergeExports([parsed]);
+  assert.equal(merged.posts.length, 1);
+  assert.equal(merged.replies.length, 2); // same-minute replies preserved
+
+  const now = Math.floor(Date.parse('2026-12-26T10:00:00Z') / 1000);
+  const res = buildGrassSvg({ posts: merged.posts, replies: merged.replies, now });
+  assert.equal(res.stats.total, 3);
+  assert.equal(res.stats.activeDays, 2);
+  assert.equal(res.stats.bestDate, '2026-12-26'); // Dec 26 01:52 PST = Dec 26 18:52 KST
+  assert.ok(!res.svg.includes('PRIVATE_POST_BODY') && !res.svg.includes('secret_person'));
+});
+
+test('extractZipEntries: Meta 기본 HTML .zip에서 threads_and_replies.html만 추출하고 DM/팔로워는 무시한다', async () => {
+  const sampleHtml = `<div class="pam _3-95 _2ph- _a6-g uiBoxWhite noborder"><h2>hi</h2><div class="_3-94 _a6-o">Dec 25, 2026 11:00 pm</div></div>`;
+  const zip = await buildZip([
+    { name: 'threads/threads_and_replies.html', content: sampleHtml, deflate: true },
+    { name: 'threads/followers.html', content: '<html>followers</html>', deflate: true },
+    { name: 'threads/liked_threads.html', content: '<html>liked</html>', deflate: true },
+    { name: 'messages/inbox/alice_123/message_1.html', content: '<html>dm</html>', deflate: true },
+    { name: 'index.html', content: '<html>index</html>', deflate: false },
+  ]);
+  const entries = await extractZipEntries(zip);
+  assert.deepEqual(entries.map(e => [e.name, e.kind]), [['threads/threads_and_replies.html', 'html']]);
+  const parsed = parseHtmlExport(entries[0].data, entries[0].name);
+  assert.equal(parsed.posts.length, 1);
+});
+
 test('잘못된 JSON과 ZIP은 안전하게 오류를 던진다', async () => {
   assert.throws(() => parseExport({ hello: 'world' }));
   assert.throws(() => parseExport(null));
+  assert.throws(() => parseHtmlExport('<html><body>nothing</body></html>'));
   await assert.rejects(() => extractZipJson(new Uint8Array([1, 2, 3]).buffer));
 });

@@ -19,10 +19,13 @@ const PALETTES = [
 
 const IGNORE_FILE = /(?:^|[_/.-])(liked|saved|followers|following|blocked|viewed|drafts?|personal_information|search|login|profile|notifications?|messages?|inbox|settings|ads?|advertis\w*)(?:[_/.-]|$)/i;
 const KEEP_FILE = /(threads_and_replies|threads?_?posts?|text_post_app|posts?(_\d+)?|replies?(_\d+)?|threads(_\d+)?)\.json$/i;
+const KEEP_HTML = /(?:^|\/)threads_and_replies(?:_\d+)?\.html?$/i;
 
 function shouldReadZipEntry(name) {
   const lower = name.toLowerCase();
-  if (!lower.endsWith('.json') || lower.includes('__macosx/')) return false;
+  if (lower.includes('__macosx/') || lower.includes('/messages/') || lower.startsWith('messages/')) return false;
+  if (KEEP_HTML.test(lower)) return true;
+  if (!lower.endsWith('.json')) return false;
   if (IGNORE_FILE.test(lower)) return false;
   const base = lower.split('/').pop() || lower;
   return KEEP_FILE.test(base) || /(threads|repl|post)/i.test(lower);
@@ -31,8 +34,9 @@ function shouldReadZipEntry(name) {
 /**
  * Pure-JS ZIP extractor for browser & Node 22+ (zero dependencies).
  * Reads sizes from the Central Directory so streaming ZIPs with data descriptors work.
+ * Extracts both Meta default HTML (threads_and_replies*.html) and JSON files.
  */
-export async function extractZipJson(buffer) {
+export async function extractZipEntries(buffer) {
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.byteLength < 22) throw new Error('Invalid ZIP file.');
@@ -91,14 +95,112 @@ export async function extractZipJson(buffer) {
       continue;
     }
 
-    try {
-      const text = decoder.decode(raw);
-      results.push({ name, data: JSON.parse(text) });
-    } catch {
-      // Skip non-JSON or malformed entries inside otherwise valid archives
+    const text = decoder.decode(raw);
+    if (/\.html?$/i.test(name)) {
+      results.push({ name, kind: 'html', data: text });
+    } else {
+      try {
+        results.push({ name, kind: 'json', data: JSON.parse(text) });
+      } catch {
+        // Skip non-JSON or malformed entries inside otherwise valid archives
+      }
     }
   }
   return results;
+}
+
+/** Backward-compatible JSON-only ZIP extractor. */
+export async function extractZipJson(buffer) {
+  return (await extractZipEntries(buffer)).filter(e => e.kind === 'json');
+}
+
+const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+const META_PST_OFFSET = 8 * 3600; // Meta HTML exports format timestamps in fixed UTC-8 (PST) year-round.
+
+/** Parse Meta HTML export timestamps (English or Korean locale) into UTC epoch seconds. */
+export function parseMetaHtmlDate(str) {
+  if (typeof str !== 'string') return null;
+  const s = str.trim().replace(/\s+/g, ' ');
+  let year, month, day, hour, minute, ampm;
+
+  // English: "Sep 08, 2026 8:48 pm" or "Dec 26, 2026 1:52 am"
+  let m = s.match(/^([A-Za-z]{3})\s+(\d{1,2}),\s+(\d{4})\s+(\d{1,2}):(\d{2})\s*(am|pm)$/i);
+  if (m) {
+    month = MONTHS[m[1].toLowerCase()];
+    if (month == null) return null;
+    day = Number(m[2]);
+    year = Number(m[3]);
+    hour = Number(m[4]);
+    minute = Number(m[5]);
+    ampm = m[6].toLowerCase();
+  } else {
+    // Korean: "2026년 9월 8일 오후 8:48"
+    m = s.match(/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일\s*(오전|오후)\s*(\d{1,2}):(\d{2})$/);
+    if (m) {
+      year = Number(m[1]);
+      month = Number(m[2]) - 1;
+      day = Number(m[3]);
+      ampm = m[4] === '오후' ? 'pm' : 'am';
+      hour = Number(m[5]);
+      minute = Number(m[6]);
+    } else {
+      // Alternate Korean: "9월 8, 2026 8:48 오후"
+      m = s.match(/^(\d{1,2})월\s*(\d{1,2}),\s*(\d{4})\s+(\d{1,2}):(\d{2})\s*(오전|오후)$/);
+      if (!m) return null;
+      month = Number(m[1]) - 1;
+      day = Number(m[2]);
+      year = Number(m[3]);
+      hour = Number(m[4]);
+      minute = Number(m[5]);
+      ampm = m[6] === '오후' ? 'pm' : 'am';
+    }
+  }
+
+  let h24 = hour % 12;
+  if (ampm === 'pm') h24 += 12;
+  const utcSec = Math.floor(Date.UTC(year, month, day, h24, minute) / 1000) + META_PST_OFFSET;
+  return utcSec >= MIN_TS && utcSec <= MAX_TS ? utcSec : null;
+}
+
+/**
+ * Parse Meta's default Threads HTML export (`threads/threads_and_replies.html`).
+ * Extracts only timestamps and post-vs-reply flags — never retains text or usernames.
+ */
+export function parseHtmlExport(html, filename = '') {
+  if (typeof html !== 'string' || !html.trim()) throw new Error('Empty HTML file.');
+  const marker = '<div class="pam _3-95 _2ph- _a6-g uiBoxWhite noborder">';
+  let cards = html.split(marker).slice(1);
+  if (!cards.length) cards = html.split('uiBoxWhite noborder">').slice(1);
+
+  const posts = [];
+  const replies = [];
+  const postIds = [];
+  const replyIds = [];
+  const prefix = filename ? filename.replace(/[^\w.-]+/g, '_') + ':' : 'h:';
+
+  for (let i = 0; i < cards.length; i++) {
+    const card = cards[i];
+    const dm = card.match(/<div class="_3-94 _a6-o">([^<]+)<\/div>/);
+    if (!dm) continue;
+    const ts = parseMetaHtmlDate(dm[1]);
+    if (ts == null) continue;
+    const isReply =
+      /<div class="_a6-q">(?:Is reply|답글 여부)<\/div><div><div class="_a6-q">true<\/div>/i.test(card) ||
+      /<div class="_a6-q">(?:In reply to|답글 대상)<\/div>/i.test(card);
+    const id = `${prefix}${i}`;
+    if (isReply) {
+      replies.push(ts);
+      replyIds.push(id);
+    } else {
+      posts.push(ts);
+      postIds.push(id);
+    }
+  }
+
+  if (!posts.length && !replies.length) {
+    throw new Error('No Threads posts or replies found in this HTML file.');
+  }
+  return { posts, replies, postIds, replyIds, splitKnown: true, source: 'meta-html' };
 }
 
 function normalizeTs(value) {
@@ -258,6 +360,7 @@ export function mergeExports(parsedList) {
     if (!p) continue;
     if (p.splitKnown) splitKnown = true;
     if (p.source === 'threads-10k') source = 'threads-10k';
+    else if (p.source === 'meta-html' && source !== 'threads-10k') source = 'meta-html';
     p.posts.forEach((ts, i) => {
       const key = p.postIds?.[i] ?? `${ts}`;
       if (seenPosts.has(key)) return;
@@ -453,11 +556,11 @@ function mount() {
     $('lang').textContent = en ? '한국어' : 'English';
     $('hero-title').textContent = t('쓰레드에도 잔디를 심어 볼까?', 'Generate your Threads activity grass');
     $('hero-sub').textContent = t(
-      '로그인도, 서버 전송도 없습니다. Meta에서 내려받은 Threads 파일(.zip / .json)을 이 브라우저 안에서만 읽어 이미지로 만듭니다.',
-      'No sign-in, no uploads. Drop your Meta Threads export (.zip or .json) to generate a shareable image right inside your browser.'
+      '로그인도, 서버 전송도 없습니다. Meta에서 기본값으로 내려받은 Threads .zip 파일(또는 threads_and_replies.html / .json)을 이 브라우저 안에서만 읽어 KST 잔디 이미지로 만듭니다.',
+      'No sign-in, no uploads. Drop your default Meta Threads .zip export (or threads_and_replies.html / .json) to generate a KST activity graph right inside your browser.'
     );
-    $('drop-title').textContent = t('여기에 .zip 또는 .json 파일을 끌어다 놓으세요', 'Drop your .zip or .json export here');
-    $('drop-sub').textContent = t('압축을 풀지 않아도 됩니다. 여러 파일을 한 번에 선택할 수도 있어요.', 'No need to unzip. You can also select multiple JSON files.');
+    $('drop-title').textContent = t('여기에 Meta .zip 파일을 그대로 끌어다 놓으세요', 'Drop your Meta .zip export here');
+    $('drop-sub').textContent = t('압축을 풀지 않아도 됩니다. threads_and_replies.html 또는 .json 파일도 바로 올릴 수 있어요.', 'No need to unzip — default HTML and JSON exports both work. You can also drop threads_and_replies.html or .json directly.');
     $('pick-btn').textContent = t('파일 선택', 'Choose file');
     $('reset-btn').textContent = t('예제로 돌아가기', 'Reset sample');
     $('label-mode').textContent = t('활동', 'Activity');
@@ -475,18 +578,18 @@ function mount() {
     themeSel.options[1].text = t('그린', 'Green');
     themeSel.options[2].text = t('퍼플', 'Purple');
 
-    $('guide-title').textContent = t('Meta에서 내 쓰레드 파일 받는 법 (약 2분)', 'How to download your Threads data from Meta (~2 min)');
+    $('guide-title').textContent = t('Meta에서 내 쓰레드 .zip 받는 법 (약 2분 · 기본값 그대로)', 'How to download your Threads .zip from Meta (~2 min · default settings)');
     $('guide-steps').replaceChildren(
       ...t([
-        '쓰레드 앱 또는 웹 → 설정 → 계정 → 내 정보 다운로드 (Accounts Center로 이동)',
-        '정보 다운로드 또는 전송 → 내보낼 정보 일부 선택 → Threads만 체크',
-        '기간은 전체 기간(또는 지난 1년), 형식은 반드시 JSON으로 선택',
-        '알림이 오면 받은 .zip 파일을 압축 풀지 말고 위 칸에 그대로 올려주세요.',
+        '쓰레드 앱 또는 웹 → 설정 → 계정 → 내 정보 다운로드 (Meta 계정 센터로 이동)',
+        '정보 내보내기 → 기기로 내보내기 → Threads 계정 선택',
+        '정보 맞춤 설정에서 Threads만 체크 (형식은 기본값 HTML 그대로 두셔도 됩니다. JSON도 지원해요)',
+        '준비 알림이 오면 내려받은 .zip 파일을 압축 풀지 말고 위 칸에 그대로 올려주세요. (이미 압축을 푸셨다면 threads/threads_and_replies.html만 올리셔도 됩니다)',
       ], [
-        'Threads app or web → Settings → Account → Download your information (opens Accounts Center)',
-        'Download or transfer information → Some of your information → select Threads only',
-        'Choose date range (All time or Last year) and set format to JSON (not HTML)',
-        'Once ready, drop the downloaded .zip straight into the box above — no need to unzip.',
+        'Threads app or web → Settings → Account → Download your information (opens Meta Accounts Center)',
+        'Export your information → Export to device → select your Threads profile',
+        'Customize information → select Threads only (default HTML format works out of the box; JSON is also supported)',
+        'Once ready, drop the downloaded .zip straight into the box above without unzipping (or drop threads/threads_and_replies.html if already unzipped).',
       ]).map(line => {
         const li = document.createElement('li');
         li.textContent = line;
@@ -577,7 +680,7 @@ function mount() {
     if (isSample) {
       setStatus(t('가상 데이터 미리보기입니다. 내 파일을 올리면 바로 바뀝니다.', 'Showing sample data. Drop your export to see your real graph.'));
     } else {
-      const label = state.source === 'threads-10k' ? 'Threads 10k backup' : 'Meta JSON';
+      const label = state.source === 'threads-10k' ? 'Threads 10k backup' : state.source === 'meta-html' ? 'Meta HTML (KST)' : 'Meta JSON (KST)';
       setStatus(t(
         `${label} 불러옴 · ${startDate} ~ ${endDate} (글 ${fmtNum(state.posts.length, en)} / 댓글 ${fmtNum(state.replies.length, en)})`,
         `Loaded ${label} · ${startDate} – ${endDate} (${fmtNum(state.posts.length, en)} posts / ${fmtNum(state.replies.length, en)} replies)`
@@ -594,14 +697,16 @@ function mount() {
       const parsed = [];
       for (const file of files) {
         if (/\.zip$/i.test(file.name)) {
-          const entries = await extractZipJson(await file.arrayBuffer());
+          const entries = await extractZipEntries(await file.arrayBuffer());
           for (const entry of entries) {
             try {
-              parsed.push(parseExport(entry.data, entry.name));
+              parsed.push(entry.kind === 'html' ? parseHtmlExport(entry.data, entry.name) : parseExport(entry.data, entry.name));
             } catch {
-              // Skip unrelated JSON files in archive
+              // Skip unrelated files in archive
             }
           }
+        } else if (/\.html?$/i.test(file.name)) {
+          parsed.push(parseHtmlExport(await file.text(), file.name));
         } else {
           const json = JSON.parse(await file.text());
           parsed.push(parseExport(json, file.name));
@@ -611,8 +716,8 @@ function mount() {
       const merged = mergeExports(parsed);
       if (!merged.posts.length && !merged.replies.length) {
         throw new Error(t(
-          '글이나 댓글 기록을 찾지 못했습니다. Threads 데이터를 JSON 형식으로 내려받았는지 확인해 주세요.',
-          'No Threads posts or replies found. Make sure you exported Threads data in JSON format.'
+          '글이나 댓글 기록을 찾지 못했습니다. Meta에서 받은 Threads .zip 또는 threads_and_replies.html / .json 파일인지 확인해 주세요.',
+          'No Threads posts or replies found. Make sure you dropped your Meta Threads .zip or threads_and_replies.html / .json file.'
         ));
       }
       state = merged;
