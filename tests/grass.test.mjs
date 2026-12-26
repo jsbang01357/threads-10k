@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { call, setup } from './kit.mjs';
 import {
+  THEMES,
   availableYears,
   buildGrassSvg,
+  buildShareText,
+  buildThreadsIntentUrl,
   computeStats,
   extractZipEntries,
   extractZipJson,
@@ -12,6 +15,7 @@ import {
   parseHtmlExport,
   parseMetaHtmlDate,
   sampleData,
+  sanitizeHandle,
 } from '../web/grass.mjs';
 
 const enc = new TextEncoder();
@@ -258,6 +262,43 @@ test('extractZipEntries: Meta 기본 HTML .zip에서 threads_and_replies.html만
   assert.deepEqual(entries.map(e => [e.name, e.kind]), [['threads/threads_and_replies.html', 'html']]);
   const parsed = parseHtmlExport(entries[0].data, entries[0].name);
   assert.equal(parsed.posts.length, 1);
+});
+
+test('10개 테마, 다년 포스터 모드, 핸들 살균, 쓰레드 공유 문구/인텐트 검증', () => {
+  assert.equal(THEMES.length, 10);
+  const now = Math.floor(Date.parse('2026-12-26T10:00:00Z') / 1000);
+  const d2026 = Math.floor(Date.parse('2026-12-20T05:00:00Z') / 1000);
+  const d2025 = Math.floor(Date.parse('2025-08-15T05:00:00Z') / 1000);
+
+  // All 10 themes + numeric 0/1/2 compatibility
+  for (const th of THEMES) {
+    const out = buildGrassSvg({ posts: [d2026], replies: [], theme: th.id, now });
+    assert.ok(out.svg.includes(`fill="${th.bg}"`), th.id);
+    assert.equal(out.bg, th.bg);
+  }
+  assert.equal(buildGrassSvg({ posts: [d2026], theme: 1, now }).bg, THEMES[1].bg);
+
+  // Multi-year stacked poster
+  const poster = buildGrassSvg({ posts: [d2026, d2025], replies: [], allYears: true, theme: 'dracula', now });
+  assert.ok(poster.height > 228);
+  assert.ok(poster.svg.includes('>2026<') && poster.svg.includes('>2025<'));
+  assert.equal(poster.stats.total, 2);
+
+  // Handle sanitization prevents SVG/XML injection
+  assert.equal(sanitizeHandle('<script>bad@user_1.2</script>'), '@scriptbaduser_1.2script');
+  const withHandle = buildGrassSvg({ posts: [d2026], handle: '<b>my.name_1</b>', now });
+  assert.ok(withHandle.svg.includes('@bmy.name_1b'));
+  assert.ok(!withHandle.svg.includes('<b>'));
+
+  // Share text & Threads intent URL
+  const koText = buildShareText({ stats: { total: 4220, activeDays: 66, longestStreak: 20 }, handle: 'demo_user', en: false });
+  assert.match(koText, /4,220/);
+  assert.match(koText, /https:\/\/threads\.jisong\.dev\/grass/);
+  const enText = buildShareText({ stats: { total: 4220, activeDays: 66, longestStreak: 20 }, handle: 'demo_user', en: true });
+  assert.ok(!/[가-힣]/.test(enText));
+  assert.match(enText, /https:\/\/threads\.jisong\.dev\/grass\?lang=en/);
+  const intent = buildThreadsIntentUrl(enText);
+  assert.ok(intent.startsWith('https://www.threads.net/intent/post?text='));
 });
 
 test('잘못된 JSON과 ZIP은 안전하게 오류를 던진다', async () => {

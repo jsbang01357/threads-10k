@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Generate a shareable Threads activity graph (GitHub-style contribution grass) in your browser from your default Meta Threads export (.zip/.html/.json). No sign-in, zero uploads. 로그인 없이 브라우저에서 만드는 쓰레드 활동 잔디.">
+<meta name="description" content="Generate a shareable Threads activity graph (GitHub-style contribution grass) with 10 light & dark themes in your browser from your default Meta Threads export (.zip/.html/.json). No sign-in, zero uploads. 로그인 없이 브라우저에서 만드는 쓰레드 활동 잔디.">
 <meta name="referrer" content="no-referrer">
 <title>Threads Activity Grass · Threads 10k</title>
 <link rel="icon" href="/icon-180.png">
@@ -11,28 +11,46 @@
 <link rel="stylesheet" href="/app.css">
 <style>
 body{margin:0}
-.grass-wrap{max-width:56rem;margin:0 auto;padding:1.25rem 1rem 4rem}
+.grass-wrap{max-width:58rem;margin:0 auto;padding:1.25rem 1rem 4rem}
 .grass-wrap header{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;justify-content:space-between;margin-bottom:1.5rem}
 .grass-wrap header a{display:flex;gap:.6rem;align-items:center;font-weight:700;color:inherit;text-decoration:none}
 .grass-wrap h1{margin:0 0 .5rem}
 .grass-wrap .stack{margin-top:1.25rem}
-.grass-wrap .j-panel>*+*{margin-top:.85rem}
-.dropzone{border:2px dashed #c2d2ee;border-radius:14px;background:#f7faff;padding:1.5rem 1rem;text-align:center;transition:border-color .15s,background .15s}
+.grass-wrap .j-panel>*+*{margin-top:1rem}
+.dropzone{border:2px dashed #c2d2ee;border-radius:14px;background:#f7faff;padding:1.4rem 1rem;text-align:center;transition:border-color .15s,background .15s}
 .dropzone.is-over{border-color:#2454cd;background:#edf3ff}
 .dropzone p{margin:.35rem 0}
 .dropzone .j-actions{justify-content:center;margin-top:.85rem}
-.controls{display:flex;flex-wrap:wrap;gap:.75rem;align-items:flex-end}
-.controls label{display:flex;flex-direction:column;gap:.25rem;font-size:.85rem;font-weight:600;min-width:9rem;flex:1 1 9rem}
-.controls select{font:inherit;font-weight:500;padding:.45rem .6rem;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a}
+.ctrl-group{display:grid;gap:.45rem}
+.ctrl-label{font-size:.82rem;font-weight:700;color:#475569;letter-spacing:.01em}
+.ctrl-row{display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-end}
+.ctrl-row>.ctrl-group{flex:1 1 13rem}
+.pills{display:flex;flex-wrap:wrap;gap:.4rem}
+.pill{font:inherit;font-size:.84rem;font-weight:600;padding:.4rem .75rem;border:1px solid #cbd5e1;border-radius:999px;background:#fff;color:#1e293b;cursor:pointer;transition:background .12s,border-color .12s,color .12s}
+.pill.is-active{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
+.pill:disabled{opacity:.42;cursor:not-allowed}
+.handle-input{font:inherit;font-size:.9rem;padding:.45rem .7rem;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#0f172a;width:100%;max-width:18rem;box-sizing:border-box}
+.theme-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+@media(min-width:560px){.theme-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.theme-card{display:flex;flex-direction:column;align-items:flex-start;gap:.4rem;padding:.55rem .65rem;border-radius:10px;border:2px solid transparent;cursor:pointer;font:inherit;text-align:left;transition:transform .1s,box-shadow .12s}
+.theme-card:hover{transform:translateY(-1px)}
+.theme-card.is-active{box-shadow:0 0 0 2px #2454cd}
+.theme-dots{display:flex;gap:3px}
+.theme-dots i{display:block;width:10px;height:10px;border-radius:2px}
+.theme-name{font-size:.78rem;font-weight:700;line-height:1.2}
 .grass-preview{overflow:auto;padding:.25rem 0}
-.grass-preview svg{display:block;width:100%;min-width:670px;height:auto}
+.grass-preview svg{display:block;width:100%;min-width:670px;height:auto;border-radius:14px}
 .stats-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
 @media(min-width:640px){.stats-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .stat-box{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:.7rem .85rem}
 .stat-box span{display:block;font-size:.78rem}
 .stat-box strong{display:block;font-size:1.1rem;margin-top:.2rem;overflow-wrap:anywhere}
+.share-bar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.j-btn--threads{background:#111827;color:#fff;border-color:#111827;text-decoration:none}
+.j-btn--threads:hover{background:#000}
+.share-ok{color:#15803d;font-weight:600;font-size:.88rem;min-height:1.2em}
+.status-err{color:#b91c1c;font-weight:600;font-size:.88rem}
 .guide-steps{margin:0;padding-left:1.25rem;display:grid;gap:.45rem;line-height:1.55}
-.status-err{color:#b91c1c;font-weight:600}
 </style>
 </head>
 <body>
@@ -56,18 +74,41 @@ body{margin:0}
           </div>
         </div>
         <p id="status" class="muted" role="status"></p>
-        <div class="controls">
-          <label><span id="label-mode"></span><select id="mode"><option value="0"></option><option value="1"></option><option value="2"></option></select></label>
-          <label><span id="label-theme"></span><select id="theme"><option value="0"></option><option value="1"></option><option value="2"></option></select></label>
-          <label><span id="label-period"></span><select id="period"></select></label>
+
+        <div class="ctrl-group">
+          <span id="label-theme" class="ctrl-label"></span>
+          <div id="theme-grid" class="theme-grid" role="group"></div>
         </div>
+
+        <div class="ctrl-row">
+          <div class="ctrl-group">
+            <span id="label-mode" class="ctrl-label"></span>
+            <div id="mode-pills" class="pills" role="group"></div>
+          </div>
+          <div class="ctrl-group">
+            <span id="label-period" class="ctrl-label"></span>
+            <div id="period-pills" class="pills" role="group"></div>
+          </div>
+          <div class="ctrl-group">
+            <label for="handle" id="label-handle" class="ctrl-label"></label>
+            <input id="handle" class="handle-input" type="text" maxlength="32" autocomplete="off" spellcheck="false">
+          </div>
+        </div>
+
         <p id="split-note" class="muted" hidden></p>
         <div id="preview" class="grass-preview"></div>
         <div id="stats" class="stats-grid"></div>
-        <div class="j-actions">
+
+        <div class="share-bar">
           <button id="save-png" type="button" class="j-btn j-btn--sm"></button>
+          <button id="copy-png" type="button" class="j-btn j-btn--sm j-btn--secondary"></button>
+          <a id="share-threads" href="https://www.threads.net/intent/post" target="_blank" rel="noopener noreferrer" class="j-btn j-btn--sm j-btn--threads"></a>
+          <button id="native-share" type="button" class="j-btn j-btn--sm j-btn--secondary" hidden></button>
           <button id="save-svg" type="button" class="j-btn j-btn--sm j-btn--secondary"></button>
+          <button id="copy-text" type="button" class="j-btn j-btn--sm j-btn--secondary"></button>
         </div>
+        <p id="share-status" role="status"></p>
+        <p id="share-hint" class="muted"></p>
       </section>
 
       <section class="j-panel">

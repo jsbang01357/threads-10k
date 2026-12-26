@@ -1,21 +1,35 @@
 // Public, 100% browser-local Threads Activity Grass generator.
-// Parses Meta Threads export (.zip or .json) or Threads 10k backup (.json) with zero server uploads.
+// Parses Meta Threads export (.zip / .html / .json) or Threads 10k backup (.json) with zero server uploads.
 
 const DAY = 86400;
 const KST = 9 * 3600;
-const MIN_TS = 1672531200; // 2023-01-01T00:00:00Z (Threads launched Jul 2023)
+const MIN_TS = 1672531200; // 2023-01-01T00:00:00Z
 const MAX_TS = 4102444800; // 2100-01-01T00:00:00Z
+const GRASS_URL = 'https://threads.jisong.dev/grass';
 
 const dayIndex = s => Math.floor((s + KST) / DAY);
 const dateStr = d => new Date(d * DAY * 1000).toISOString().slice(0, 10);
 const yearOf = s => new Date((s + KST) * 1000).getUTCFullYear();
 const fmtNum = (x, en = true) => Number(x).toLocaleString(en ? 'en-US' : 'ko-KR');
 
-const PALETTES = [
-  ['#d2e2ff', '#98b9ff', '#5486fa', '#214bd1'], // Cobalt
-  ['#b1edc2', '#67cd85', '#28a65e', '#116939'], // Green
-  ['#e6d8fb', '#c3a5f3', '#9a6be0', '#6326b5'], // Purple
+/** 10 curated light & dark themes (first 3 preserve numeric index 0/1/2 compatibility). */
+export const THEMES = [
+  { id: 'cobalt', ko: '코발트', en: 'Cobalt', bg: '#f9fbff', text: '#142649', muted: '#526585', empty: '#e9eef5', border: '#dbe4f3', grades: ['#d2e2ff', '#98b9ff', '#5486fa', '#214bd1'] },
+  { id: 'github', ko: '깃허브', en: 'GitHub', bg: '#ffffff', text: '#1f2328', muted: '#656d76', empty: '#ebedf0', border: '#d0d7de', grades: ['#9be9a8', '#40c463', '#30a14e', '#216e39'] },
+  { id: 'purple', ko: '퍼플', en: 'Purple', bg: '#fbf9ff', text: '#2e1065', muted: '#6b4c9a', empty: '#ede9fe', border: '#ddd6fe', grades: ['#d8b4fe', '#c084fc', '#9333ea', '#6b21a8'] },
+  { id: 'pink', ko: '사쿠라', en: 'Sakura', bg: '#fff8fb', text: '#500724', muted: '#9d4d6d', empty: '#f8e7ef', border: '#fbcfe8', grades: ['#fbcfe8', '#f472b6', '#db2777', '#9d174d'] },
+  { id: 'halloween', ko: '할로윈', en: 'Halloween', bg: '#ffffff', text: '#1f2328', muted: '#656d76', empty: '#ebedf0', border: '#d0d7de', grades: ['#ffee4a', '#ffc501', '#fe9600', '#03001c'] },
+  { id: 'solarizedLight', ko: '솔라 라이트', en: 'Solarized Light', bg: '#fdf6e3', text: '#073642', muted: '#657b83', empty: '#eee8d5', border: '#e2dac2', grades: ['#93a1a1', '#2aa198', '#268bd2', '#073642'] },
+  { id: 'githubDark', ko: '깃허브 다크', en: 'GitHub Dark', bg: '#0d1117', text: '#e6edf3', muted: '#8b949e', empty: '#161b22', border: '#30363d', grades: ['#0e4429', '#006d32', '#26a641', '#39d353'] },
+  { id: 'threadsDark', ko: '쓰레드 다크', en: 'Threads Dark', bg: '#101010', text: '#f3f5f7', muted: '#9ca3af', empty: '#1e1e1e', border: '#2e2e2e', grades: ['#253c78', '#3b6cf0', '#7da8ff', '#dbeafe'] },
+  { id: 'dracula', ko: '드라큘라', en: 'Dracula', bg: '#282a36', text: '#f8f8f2', muted: '#9aa2c6', empty: '#44475a', border: '#44475a', grades: ['#6272a4', '#bd93f9', '#ff79c6', '#50fa7b'] },
+  { id: 'solarizedDark', ko: '솔라 다크', en: 'Solarized Dark', bg: '#002b36', text: '#eee8d5', muted: '#839496', empty: '#073642', border: '#144452', grades: ['#268bd2', '#2aa198', '#859900', '#b58900'] },
 ];
+
+function resolveTheme(theme) {
+  if (typeof theme === 'number') return THEMES[theme] ?? THEMES[0];
+  return THEMES.find(t => t.id === theme) ?? THEMES[0];
+}
 
 const IGNORE_FILE = /(?:^|[_/.-])(liked|saved|followers|following|blocked|viewed|drafts?|personal_information|search|login|profile|notifications?|messages?|inbox|settings|ads?|advertis\w*)(?:[_/.-]|$)/i;
 const KEEP_FILE = /(threads_and_replies|threads?_?posts?|text_post_app|posts?(_\d+)?|replies?(_\d+)?|threads(_\d+)?)\.json$/i;
@@ -41,7 +55,6 @@ export async function extractZipEntries(buffer) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.byteLength < 22) throw new Error('Invalid ZIP file.');
 
-  // Locate End of Central Directory (EOCD) signature 0x06054b50 from the tail.
   let eocd = -1;
   const minOffset = Math.max(0, bytes.byteLength - 65557);
   for (let i = bytes.byteLength - 22; i >= minOffset; i--) {
@@ -123,7 +136,6 @@ export function parseMetaHtmlDate(str) {
   const s = str.trim().replace(/\s+/g, ' ');
   let year, month, day, hour, minute, ampm;
 
-  // English: "Sep 08, 2026 8:48 pm" or "Dec 26, 2026 1:52 am"
   let m = s.match(/^([A-Za-z]{3})\s+(\d{1,2}),\s+(\d{4})\s+(\d{1,2}):(\d{2})\s*(am|pm)$/i);
   if (m) {
     month = MONTHS[m[1].toLowerCase()];
@@ -134,7 +146,6 @@ export function parseMetaHtmlDate(str) {
     minute = Number(m[5]);
     ampm = m[6].toLowerCase();
   } else {
-    // Korean: "2026년 9월 8일 오후 8:48"
     m = s.match(/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일\s*(오전|오후)\s*(\d{1,2}):(\d{2})$/);
     if (m) {
       year = Number(m[1]);
@@ -144,7 +155,6 @@ export function parseMetaHtmlDate(str) {
       hour = Number(m[5]);
       minute = Number(m[6]);
     } else {
-      // Alternate Korean: "9월 8, 2026 8:48 오후"
       m = s.match(/^(\d{1,2})월\s*(\d{1,2}),\s*(\d{4})\s+(\d{1,2}):(\d{2})\s*(오전|오후)$/);
       if (!m) return null;
       month = Number(m[1]) - 1;
@@ -248,15 +258,11 @@ function extractItemMeta(item) {
   return { ts, id, isReply };
 }
 
-/**
- * Parse a Threads 10k backup JSON or a Meta Threads JSON export.
- * Returns { posts: number[], replies: number[], postIds, replyIds, splitKnown, source }.
- */
+/** Parse a Threads 10k backup JSON or a Meta Threads JSON export. */
 export function parseExport(raw, filename = '') {
   if (!raw || typeof raw !== 'object') throw new Error('JSON must be an object or array.');
   const now = Math.floor(Date.now() / 1000);
 
-  // Format 1: Threads 10k backup JSON ({ posts: [...], outgoing: [...] })
   if (Array.isArray(raw.posts) && Array.isArray(raw.outgoing)) {
     const lost = new Set((Array.isArray(raw.lost) ? raw.lost : []).map(r => String(r?.id ?? '')));
     const take = (list, isPost) => {
@@ -281,7 +287,6 @@ export function parseExport(raw, filename = '') {
     return { posts: p.tsList, replies: o.tsList, postIds: p.ids, replyIds: o.ids, splitKnown: true, source: 'threads-10k' };
   }
 
-  // Format 2: Meta Threads JSON export (threads_and_replies.json, etc.)
   const posts = [];
   const replies = [];
   const postIds = [];
@@ -324,7 +329,6 @@ export function parseExport(raw, filename = '') {
       matchedKey = true;
     }
     if (!matchedKey) {
-      // Fallback: check top-level arrays holding timestamped items
       for (const [k, v] of Object.entries(raw)) {
         if (!Array.isArray(v) || IGNORE_FILE.test(k)) continue;
         if (/(post|thread|repl)/i.test(k)) {
@@ -418,62 +422,162 @@ export function computeStats(counts, startDay) {
   };
 }
 
-/** Build the 870×228 Threads activity graph SVG (no raw text or usernames ever). */
-export function buildGrassSvg({ posts = [], replies = [], mode = 0, theme = 0, now = Math.floor(Date.now() / 1000), year = null, sample = false }) {
+/** Sanitize an optional user-typed Threads handle for safe SVG text. */
+export function sanitizeHandle(raw = '') {
+  const clean = String(raw || '').replace(/[^a-zA-Z0-9._]/g, '').slice(0, 30);
+  return clean ? `@${clean}` : '';
+}
+
+function yearBounds(y, nowDay) {
+  const jan1 = Math.floor(Date.UTC(y, 0, 1) / 1000 / DAY);
+  const dec31 = Math.floor(Date.UTC(y, 11, 31) / 1000 / DAY);
+  const start = jan1 - ((jan1 + 4) % 7);
+  let end = Math.min(dec31, nowDay);
+  if (end < start) end = dec31;
+  return { start, end };
+}
+
+function renderGridBlock(counts, start, yOffset, colors, mutedColor) {
+  const text = (x, y, t, size = 11, fill = mutedColor, bold = 500) =>
+    `<text x="${x}" y="${y}" font-size="${size}" font-weight="${bold}" fill="${fill}">${t}</text>`;
+  const box = (x, y, c, title = '') =>
+    `<rect x="${x}" y="${y}" width="12" height="12" rx="3" fill="${colors[c]}">${title ? `<title>${title}</title>` : ''}</rect>`;
+
+  let out = '';
+  for (let i = 0; i < counts.length; i++) {
+    const x = 54 + 15 * Math.floor(i / 7);
+    const y = yOffset + (i % 7) * 15;
+    const n = counts[i];
+    const d = new Date((start + i) * DAY * 1000);
+    if (i % 7 === 0 && d.getUTCDate() <= 7 && x < 831) {
+      out += text(x, yOffset - 10, d.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }), 12, mutedColor);
+    }
+    const level = n >= 10 ? 4 : n >= 5 ? 3 : n >= 2 ? 2 : n > 0 ? 1 : 0;
+    out += box(x, y, level, `${dateStr(start + i)} · ${n}`);
+  }
+  ['Mon', 'Wed', 'Fri'].forEach((v, i) => { out += text(16, yOffset + 25 + i * 30, v, 11, mutedColor); });
+  return out;
+}
+
+/**
+ * Build the Threads activity graph SVG (no raw post text or extracted usernames ever).
+ * Supports single rolling 52-week window, single calendar year, or multi-year stacked poster (`allYears: true`).
+ */
+export function buildGrassSvg({
+  posts = [],
+  replies = [],
+  mode = 0,
+  theme = 'cobalt',
+  now = Math.floor(Date.now() / 1000),
+  year = null,
+  allYears = false,
+  handle = '',
+  sample = false,
+}) {
   const safeMode = [0, 1, 2].includes(mode) ? mode : 0;
-  const safeTheme = [0, 1, 2].includes(theme) ? theme : 0;
+  const pal = resolveTheme(theme);
+  const colors = [pal.empty, ...pal.grades];
+  const label = ['Posts + replies', 'Posts', 'Replies'][safeMode];
+  const cleanHandle = sanitizeHandle(handle);
+  const titlePrefix = cleanHandle ? `${cleanHandle}  ·  ` : '';
+  const items = safeMode === 1 ? posts : safeMode === 2 ? replies : [...posts, ...replies];
+  const nowDay = dayIndex(now);
+  const years = availableYears(posts, replies);
+
+  const width = 870;
+  const text = (x, y, t, size = 12, bold = 500, fill = pal.text, extra = '') =>
+    `<text x="${x}" y="${y}" font-size="${size}" font-weight="${bold}" fill="${fill}"${extra}>${t}</text>`;
+  const box = (x, y, c) => `<rect x="${x}" y="${y}" width="12" height="12" rx="3" fill="${colors[c]}"/>`;
+
+  if (allYears && years.length >= 2) {
+    const dayMap = new Map();
+    for (const ts of items) {
+      const d = dayIndex(ts);
+      dayMap.set(d, (dayMap.get(d) || 0) + 1);
+    }
+    const blocks = years.map(y => {
+      const { start, end } = yearBounds(y, nowDay);
+      const counts = Array(end - start + 1).fill(0);
+      for (let d = start; d <= end; d++) counts[d - start] = dayMap.get(d) || 0;
+      return { year: y, start, end, counts, stats: computeStats(counts, start) };
+    });
+    const minStart = blocks.at(-1).start;
+    const maxEnd = blocks[0].end;
+    const fullCounts = Array(maxEnd - minStart + 1).fill(0);
+    for (let d = minStart; d <= maxEnd; d++) fullCounts[d - minStart] = dayMap.get(d) || 0;
+    const stats = computeStats(fullCounts, minStart);
+
+    const rowHeight = 148;
+    const height = 68 + blocks.length * rowHeight + 36;
+    const headerRight = `${fmtNum(stats.total)}${stats.total === 1 ? ' action' : ' actions'}    ·    ${fmtNum(stats.activeDays)}${stats.activeDays === 1 ? ' active day' : ' active days'}`;
+
+    let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Threads activity"><rect width="${width}" height="${height}" rx="14" fill="${pal.bg}"/><g font-family="system-ui,-apple-system,sans-serif">`;
+    svg += text(23, 32, `${titlePrefix}Threads  /  ${label}${sample ? '   ·   SAMPLE' : ''}`, 18, 750, pal.text);
+    svg += text(846, 31, headerRight, 15, 650, pal.text, ' text-anchor="end"');
+
+    blocks.forEach((b, idx) => {
+      const top = 66 + idx * rowHeight;
+      svg += text(23, top, `${b.year}`, 14, 700, pal.text);
+      svg += text(846, top, `${fmtNum(b.stats.total)} actions · ${fmtNum(b.stats.activeDays)} days`, 12, 600, pal.muted, ' text-anchor="end"');
+      svg += renderGridBlock(b.counts, b.start, top + 24, colors, pal.muted);
+    });
+
+    const footerY = height - 18;
+    svg += text(23, footerY, `${dateStr(minStart)}  —  ${dateStr(maxEnd)}  KST     /     Threads 10k`, 12, 500, pal.muted);
+    svg += text(685, footerY, 'Less', 12, 500, pal.muted) + text(813, footerY, 'More', 12, 500, pal.muted);
+    colors.forEach((_, i) => { svg += box(728 + i * 16, footerY - 11, i); });
+    svg += '</g></svg>';
+    return { svg, width, height, bg: pal.bg, stats, startDate: dateStr(minStart), endDate: dateStr(maxEnd) };
+  }
 
   let start;
   let end;
   if (year != null && Number.isInteger(year)) {
-    const jan1 = Math.floor(Date.UTC(year, 0, 1) / 1000 / DAY);
-    const dec31 = Math.floor(Date.UTC(year, 11, 31) / 1000 / DAY);
-    // Align grid start to Sunday of the week containing Jan 1
-    const sunOffset = (jan1 + 4) % 7;
-    start = jan1 - sunOffset;
-    end = Math.min(dec31, dayIndex(now));
-    if (end < start) end = dec31;
+    ({ start, end } = yearBounds(year, nowDay));
   } else {
-    end = dayIndex(now);
+    end = nowDay;
     start = end - ((end + 4) % 7) - 364;
   }
 
   const counts = Array(end - start + 1).fill(0);
-  const items = safeMode === 1 ? posts : safeMode === 2 ? replies : [...posts, ...replies];
   for (const ts of items) {
     const d = dayIndex(ts);
     if (d >= start && d <= end) counts[d - start]++;
   }
 
   const stats = computeStats(counts, start);
-  const colors = ['#e9eef5', ...PALETTES[safeTheme]];
-  const label = ['Posts + replies', 'Posts', 'Replies'][safeMode];
+  const height = 228;
   const headerRight = `${fmtNum(stats.total)}${stats.total === 1 ? ' action' : ' actions'}    ·    ${fmtNum(stats.activeDays)}${stats.activeDays === 1 ? ' active day' : ' active days'}`;
-  const text = (x, y, t, size = 12, bold = 500) => `<text x="${x}" y="${y}" font-size="${size}" font-weight="${bold}">${t}</text>`;
-  const box = (x, y, c, title = '') => `<rect x="${x}" y="${y}" width="12" height="12" rx="3" fill="${colors[c]}">${title ? `<title>${title}</title>` : ''}</rect>`;
 
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 870 228" width="870" height="228" role="img" aria-label="Threads activity"><rect width="870" height="228" rx="14" fill="#f9fbff"/><g font-family="system-ui,-apple-system,sans-serif" fill="#142649">`;
-  svg += text(23, 32, `Threads  /  ${label}${sample ? '   ·   SAMPLE' : ''}`, 18, 750);
-  svg += `<text x="846" y="31" text-anchor="end" font-size="15" font-weight="650">${headerRight}</text>`;
-
-  for (let i = 0; i < counts.length; i++) {
-    const x = 54 + 15 * Math.floor(i / 7);
-    const y = 70 + (i % 7) * 15;
-    const n = counts[i];
-    const d = new Date((start + i) * DAY * 1000);
-    if (i % 7 === 0 && d.getUTCDate() <= 7 && x < 831) {
-      svg += text(x, 60, d.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' }));
-    }
-    const level = n >= 10 ? 4 : n >= 5 ? 3 : n >= 2 ? 2 : n > 0 ? 1 : 0;
-    svg += box(x, y, level, `${dateStr(start + i)} · ${n}`);
-  }
-  ['Mon', 'Wed', 'Fri'].forEach((v, i) => { svg += text(16, 95 + i * 30, v, 11); });
-  svg += text(23, 207, `${dateStr(start)}  —  ${dateStr(end)}  KST     /     Threads 10k`);
-  svg += text(685, 207, 'Less') + text(813, 207, 'More');
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Threads activity"><rect width="${width}" height="${height}" rx="14" fill="${pal.bg}"/><g font-family="system-ui,-apple-system,sans-serif">`;
+  svg += text(23, 32, `${titlePrefix}Threads  /  ${label}${sample ? '   ·   SAMPLE' : ''}`, 18, 750, pal.text);
+  svg += text(846, 31, headerRight, 15, 650, pal.text, ' text-anchor="end"');
+  svg += renderGridBlock(counts, start, 70, colors, pal.muted);
+  svg += text(23, 207, `${dateStr(start)}  —  ${dateStr(end)}  KST     /     Threads 10k`, 12, 500, pal.muted);
+  svg += text(685, 207, 'Less', 12, 500, pal.muted) + text(813, 207, 'More', 12, 500, pal.muted);
   colors.forEach((_, i) => { svg += box(728 + i * 16, 196, i); });
   svg += '</g></svg>';
 
-  return { svg, stats, startDate: dateStr(start), endDate: dateStr(end) };
+  return { svg, width, height, bg: pal.bg, stats, startDate: dateStr(start), endDate: dateStr(end) };
+}
+
+/** Build natural share copy for Threads (no personal text, just stats + link). */
+export function buildShareText({ stats, handle = '', en = false, sample = false }) {
+  const url = en ? `${GRASS_URL}?lang=en` : GRASS_URL;
+  const tag = sanitizeHandle(handle);
+  if (en) {
+    const head = sample ? 'Trying out the Threads activity grass generator:' : (tag ? `${tag} on Threads:` : 'My Threads activity grass:');
+    const streak = stats.longestStreak > 1 ? ` (${fmtNum(stats.longestStreak, true)}-day streak)` : '';
+    return `${head}\n\n${fmtNum(stats.total, true)} actions across ${fmtNum(stats.activeDays, true)} active days${streak}.\n\nGenerate yours locally in your browser (no sign-in):\n${url}`;
+  }
+  const head = sample ? '쓰레드 잔디 생성기 써봄.' : (tag ? `${tag} 쓰레드 잔디 심어봄.` : '내 쓰레드 잔디 심어봄.');
+  const streak = stats.longestStreak > 1 ? ` (최장 ${fmtNum(stats.longestStreak, false)}일 연속)` : '';
+  return `${head}\n\n${fmtNum(stats.activeDays, false)}일 동안 ${fmtNum(stats.total, false)}번 활동${streak}\n\n로그인 없이 브라우저에서 바로 만들기:\n${url}`;
+}
+
+/** Official Threads web composer intent URL. */
+export function buildThreadsIntentUrl(text) {
+  return 'https://www.threads.net/intent/post?text=' + encodeURIComponent(String(text || ''));
 }
 
 /** Deterministic synthetic sample so visitors see how the graph looks immediately. */
@@ -505,25 +609,22 @@ function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-function downloadPng(svg, filename) {
+function svgToPngBlob(svg, width, height, bg) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
       try {
         const canvas = document.createElement('canvas');
-        canvas.width = 1740;
-        canvas.height = 456;
+        canvas.width = width * 2;
+        canvas.height = height * 2;
         const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#f9fbff';
+        ctx.fillStyle = bg || '#f9fbff';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const a = document.createElement('a');
-        a.href = canvas.toDataURL('image/png');
-        a.download = filename;
-        document.body.append(a);
-        a.click();
-        a.remove();
-        resolve();
+        canvas.toBlob(blob => {
+          if (blob) resolve(blob);
+          else reject(new Error('PNG blob failed.'));
+        }, 'image/png');
       } catch (err) {
         reject(err);
       }
@@ -541,7 +642,12 @@ function mount() {
 
   let state = sampleData();
   let isSample = true;
-  let currentSvg = '';
+  let mode = 0;
+  let themeId = 'cobalt';
+  let period = ''; // '' = rolling 52w, 'all' = stacked multi-year, or '2026'
+  let handle = '';
+  let rendered = null;
+  let shareText = '';
   let loadSeq = 0;
 
   const setStatus = (msg, isError = false) => {
@@ -549,6 +655,94 @@ function mount() {
     el.textContent = msg;
     el.className = isError ? 'status-err' : 'muted';
   };
+
+  let toastTimer = null;
+  const flashShare = (msg, isError = false) => {
+    const el = $('share-status');
+    el.textContent = msg;
+    el.className = isError ? 'status-err' : 'share-ok';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.textContent = ''; }, 3500);
+  };
+
+  function buildThemeGrid() {
+    const grid = $('theme-grid');
+    grid.replaceChildren(...THEMES.map(th => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'theme-card' + (th.id === themeId ? ' is-active' : '');
+      btn.setAttribute('aria-pressed', String(th.id === themeId));
+      btn.style.background = th.bg;
+      btn.style.color = th.text;
+      btn.style.borderColor = th.id === themeId ? '#2454cd' : th.border;
+
+      const dots = document.createElement('span');
+      dots.className = 'theme-dots';
+      for (const c of [th.empty, ...th.grades]) {
+        const sq = document.createElement('i');
+        sq.style.background = c;
+        dots.append(sq);
+      }
+      const name = document.createElement('span');
+      name.className = 'theme-name';
+      name.textContent = en ? th.en : th.ko;
+
+      btn.append(dots, name);
+      btn.onclick = () => {
+        themeId = th.id;
+        buildThemeGrid();
+        render();
+      };
+      return btn;
+    }));
+  }
+
+  function buildModePills() {
+    const wrap = $('mode-pills');
+    const labels = [
+      t('글 + 댓글', 'Posts + replies'),
+      t('내 글만', 'Posts only'),
+      t('댓글만', 'Replies only'),
+    ];
+    if (!state.splitKnown && mode !== 0) mode = 0;
+    wrap.replaceChildren(...labels.map((label, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pill' + (mode === idx ? ' is-active' : '');
+      btn.textContent = label;
+      btn.disabled = !state.splitKnown && idx > 0;
+      btn.setAttribute('aria-pressed', String(mode === idx));
+      btn.onclick = () => {
+        mode = idx;
+        buildModePills();
+        render();
+      };
+      return btn;
+    }));
+  }
+
+  function buildPeriodPills() {
+    const wrap = $('period-pills');
+    const years = availableYears(state.posts, state.replies);
+    const options = [{ val: '', label: t('최근 52주', 'Last 52w') }];
+    if (years.length >= 2) options.push({ val: 'all', label: t('전체 연도', 'All years') });
+    for (const y of years) options.push({ val: String(y), label: en ? String(y) : `${y}년` });
+    if (!options.some(o => o.val === period)) period = '';
+
+    wrap.replaceChildren(...options.map(opt => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pill' + (period === opt.val ? ' is-active' : '');
+      btn.textContent = opt.label;
+      btn.setAttribute('aria-pressed', String(period === opt.val));
+      btn.onclick = () => {
+        period = opt.val;
+        buildPeriodPills();
+        render();
+      };
+      return btn;
+    }));
+  }
 
   function syncLang() {
     document.documentElement.lang = en ? 'en' : 'ko';
@@ -563,20 +757,21 @@ function mount() {
     $('drop-sub').textContent = t('압축을 풀지 않아도 됩니다. threads_and_replies.html 또는 .json 파일도 바로 올릴 수 있어요.', 'No need to unzip — default HTML and JSON exports both work. You can also drop threads_and_replies.html or .json directly.');
     $('pick-btn').textContent = t('파일 선택', 'Choose file');
     $('reset-btn').textContent = t('예제로 돌아가기', 'Reset sample');
+    $('label-theme').textContent = t('테마 (10종)', 'Theme (10)');
     $('label-mode').textContent = t('활동', 'Activity');
-    $('label-theme').textContent = t('색상', 'Theme');
     $('label-period').textContent = t('기간', 'Period');
-    $('save-png').textContent = t('PNG 저장 (쓰레드용)', 'Save PNG (for Threads)');
-    $('save-svg').textContent = t('SVG 저장 (GitHub용)', 'Save SVG (for GitHub)');
-
-    const modeSel = $('mode');
-    modeSel.options[0].text = t('글 + 내가 쓴 댓글', 'Posts + replies');
-    modeSel.options[1].text = t('내 글만', 'Posts only');
-    modeSel.options[2].text = t('내가 쓴 댓글만', 'Replies only');
-    const themeSel = $('theme');
-    themeSel.options[0].text = t('코발트', 'Cobalt');
-    themeSel.options[1].text = t('그린', 'Green');
-    themeSel.options[2].text = t('퍼플', 'Purple');
+    $('label-handle').textContent = t('표시할 아이디 (선택)', 'Display handle (optional)');
+    $('handle').placeholder = t('@아이디 — 입력한 경우에만 이미지에 표시', '@username — shown on chart only if typed');
+    $('save-png').textContent = t('PNG 저장', 'Save PNG');
+    $('copy-png').textContent = t('이미지 복사', 'Copy PNG');
+    $('share-threads').textContent = t('쓰레드에 공유하기 ↗', 'Share on Threads ↗');
+    $('save-svg').textContent = t('SVG 저장', 'Save SVG');
+    $('copy-text').textContent = t('공유 문구 복사', 'Copy text');
+    $('native-share').textContent = t('이미지로 공유', 'Share image');
+    $('share-hint').textContent = t(
+      '팁: [이미지 복사] 후 [쓰레드에 공유하기]를 누르면 쓰레드 글쓰기 창에 바로 붙여넣기(Cmd+V / 길게 눌러 붙여넣기)할 수 있습니다.',
+      'Tip: Click Copy PNG, then Share on Threads — just paste the image straight into the opened Threads composer.'
+    );
 
     $('guide-title').textContent = t('Meta에서 내 쓰레드 .zip 받는 법 (약 2분 · 기본값 그대로)', 'How to download your Threads .zip from Meta (~2 min · default settings)');
     $('guide-steps').replaceChildren(
@@ -597,8 +792,8 @@ function mount() {
       })
     );
     $('privacy-note').textContent = t(
-      '이 페이지는 네트워크 요청을 원천 차단(connect-src none)하고 있습니다. 파일과 본문은 어디에도 전송되지 않으며, 결과 이미지에도 글 내용이나 계정 이름은 들어가지 않습니다.',
-      'This page blocks all network requests (connect-src none). Your file never leaves your device, and the generated image contains only daily counts — no text or usernames.'
+      '이 페이지는 네트워크 요청을 원천 차단(connect-src none)하고 있습니다. 파일과 본문은 어디에도 전송되지 않으며, 결과 이미지에도 직접 입력한 아이디 외에는 글 내용이나 계정 이름이 들어가지 않습니다.',
+      'This page blocks all network requests (connect-src none). Your file never leaves your device, and the image contains only daily counts (plus an optional handle if you type one).'
     );
     $('footer-title').textContent = t('내 계정 기록을 자동으로 모으고 싶다면', 'Want automatic tracking & AI reply mining?');
     $('footer-sub').textContent = t(
@@ -609,56 +804,37 @@ function mount() {
     $('demo-link').textContent = t('체험판 보기', 'Live demo');
     $('explore-link').href = en ? '/explore?lang=en' : '/explore';
     $('explore-link').textContent = t('무료 글쓰기', 'Writing editor');
-    rebuildPeriods();
+
+    buildThemeGrid();
+    buildModePills();
+    buildPeriodPills();
     render();
   }
 
-  function rebuildPeriods() {
-    const sel = $('period');
-    const prev = sel.value;
-    const years = availableYears(state.posts, state.replies);
-    sel.replaceChildren();
-    const rolling = document.createElement('option');
-    rolling.value = '';
-    rolling.textContent = t('최근 52주', 'Last 52 weeks');
-    sel.append(rolling);
-    for (const y of years) {
-      const opt = document.createElement('option');
-      opt.value = String(y);
-      opt.textContent = en ? `${y}` : `${y}년`;
-      sel.append(opt);
-    }
-    if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
-  }
-
   function render() {
-    const modeSel = $('mode');
-    const splitDisabled = !state.splitKnown;
-    modeSel.options[1].disabled = splitDisabled;
-    modeSel.options[2].disabled = splitDisabled;
-    if (splitDisabled && modeSel.selectedIndex !== 0) modeSel.selectedIndex = 0;
-
-    $('split-note').hidden = !splitDisabled;
+    $('split-note').hidden = state.splitKnown;
     $('split-note').textContent = t(
-      '올리신 Meta 파일은 글과 댓글을 한 목록으로 묶어 두어 합계(글 + 댓글)만 표시합니다.',
-      'Your Meta export groups posts and replies together, so only total activity is shown.'
+      '올리신 Meta JSON 파일은 글과 댓글을 한 목록으로 묶어 두어 합계(글 + 댓글)만 표시합니다.',
+      'Your Meta JSON export groups posts and replies together, so only total activity is shown.'
     );
 
-    const periodVal = $('period').value;
-    const year = periodVal ? Number(periodVal) : null;
+    const allYears = period === 'all';
+    const year = period && period !== 'all' ? Number(period) : null;
     const now = Math.floor(Date.now() / 1000);
-    const { svg, stats, startDate, endDate } = buildGrassSvg({
+    rendered = buildGrassSvg({
       posts: state.posts,
       replies: state.replies,
-      mode: modeSel.selectedIndex,
-      theme: $('theme').selectedIndex,
+      mode,
+      theme: themeId,
       now,
       year,
+      allYears,
+      handle,
       sample: isSample,
     });
-    currentSvg = svg;
-    $('preview').innerHTML = svg;
+    $('preview').innerHTML = rendered.svg;
 
+    const { stats, startDate, endDate } = rendered;
     const cards = [
       [t('전체 활동', 'Total actions'), fmtNum(stats.total, en)],
       [t('활동한 날', 'Active days'), t(`${fmtNum(stats.activeDays, en)}일`, `${fmtNum(stats.activeDays, en)} days`)],
@@ -676,6 +852,9 @@ function mount() {
       box.append(k, v);
       return box;
     }));
+
+    shareText = buildShareText({ stats, handle, en, sample: isSample });
+    $('share-threads').href = buildThreadsIntentUrl(shareText);
 
     if (isSample) {
       setStatus(t('가상 데이터 미리보기입니다. 내 파일을 올리면 바로 바뀝니다.', 'Showing sample data. Drop your export to see your real graph.'));
@@ -722,14 +901,15 @@ function mount() {
       }
       state = merged;
       isSample = false;
-      $('mode').selectedIndex = 0;
-      $('period').value = '';
-      rebuildPeriods();
+      mode = 0;
+      period = '';
+      buildModePills();
+      buildPeriodPills();
       render();
     } catch (err) {
       if (seq !== loadSeq) return;
       setStatus(
-        err?.message || t('파일을 읽지 못했습니다. Meta Threads JSON 또는 .zip 파일을 확인해 주세요.', 'Could not read file. Please check your Meta Threads JSON or .zip export.'),
+        err?.message || t('파일을 읽지 못했습니다. Meta Threads .zip 또는 .html / .json 파일을 확인해 주세요.', 'Could not read file. Please check your Meta Threads .zip, .html, or .json export.'),
         true
       );
     }
@@ -747,24 +927,70 @@ function mount() {
     $('file').value = '';
     state = sampleData();
     isSample = true;
-    $('mode').selectedIndex = 0;
-    $('period').value = '';
-    rebuildPeriods();
+    mode = 0;
+    period = '';
+    buildModePills();
+    buildPeriodPills();
     render();
   };
-  $('mode').onchange = $('theme').onchange = $('period').onchange = render;
+  $('handle').oninput = () => {
+    handle = $('handle').value;
+    render();
+  };
 
   $('save-png').onclick = async () => {
-    if (!currentSvg) return;
+    if (!rendered) return;
     try {
-      await downloadPng(currentSvg, 'threads-activity.png');
+      const blob = await svgToPngBlob(rendered.svg, rendered.width, rendered.height, rendered.bg);
+      downloadBlob(blob, 'threads-activity.png');
+      flashShare(t('PNG 이미지를 저장했습니다.', 'Saved threads-activity.png'));
     } catch {
-      setStatus(t('PNG 변환에 실패했습니다. SVG 저장을 이용해 주세요.', 'Could not export PNG. Please use Save SVG instead.'), true);
+      flashShare(t('PNG 변환에 실패했습니다. SVG 저장을 이용해 주세요.', 'Could not export PNG. Please use Save SVG instead.'), true);
     }
   };
+
+  $('copy-png').onclick = async () => {
+    if (!rendered) return;
+    try {
+      if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+        throw new Error('unsupported');
+      }
+      const blob = await svgToPngBlob(rendered.svg, rendered.width, rendered.height, rendered.bg);
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      flashShare(t('이미지를 복사했습니다! 쓰레드 글쓰기 창에 바로 붙여넣으세요.', 'PNG copied! Paste it straight into Threads.'));
+    } catch {
+      flashShare(t('이 브라우저에서는 이미지 복사를 지원하지 않습니다. PNG 저장을 이용해 주세요.', 'Image clipboard copy is not supported here — use Save PNG instead.'), true);
+    }
+  };
+
   $('save-svg').onclick = () => {
-    if (!currentSvg) return;
-    downloadBlob(new Blob([currentSvg], { type: 'image/svg+xml;charset=utf-8' }), 'threads-activity.svg');
+    if (!rendered) return;
+    downloadBlob(new Blob([rendered.svg], { type: 'image/svg+xml;charset=utf-8' }), 'threads-activity.svg');
+    flashShare(t('SVG 파일을 저장했습니다.', 'Saved threads-activity.svg'));
+  };
+
+  $('copy-text').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(shareText);
+      flashShare(t('공유 문구를 복사했습니다.', 'Copied share text to clipboard.'));
+    } catch {
+      flashShare(t('문구 복사에 실패했습니다.', 'Could not copy text.'), true);
+    }
+  };
+
+  // Show native Web Share button when device supports sharing PNG files (iOS Safari / Android Chrome)
+  const canFileShare = typeof navigator.canShare === 'function' && typeof File === 'function' &&
+    navigator.canShare({ files: [new File([''], 't.png', { type: 'image/png' })] });
+  $('native-share').hidden = !canFileShare;
+  $('native-share').onclick = async () => {
+    if (!rendered) return;
+    try {
+      const blob = await svgToPngBlob(rendered.svg, rendered.width, rendered.height, rendered.bg);
+      const file = new File([blob], 'threads-activity.png', { type: 'image/png' });
+      await navigator.share({ files: [file], text: shareText });
+    } catch (err) {
+      if (err?.name !== 'AbortError') flashShare(t('공유를 완료하지 못했습니다.', 'Could not share image.'), true);
+    }
   };
 
   const zone = $('dropzone');
