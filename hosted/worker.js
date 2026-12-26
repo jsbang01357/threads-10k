@@ -20,7 +20,7 @@ const HEADERS = {
 };
 // 공개 화면과 순수 계산 모듈만 허용한다. 사용자 기록과 앱 코드는 로그인 뒤에 제공한다.
 const PUBLIC = new Set(['/explore', '/explore.js', '/explore.css', '/cards.mjs', '/harvest.mjs',
-  '/dev', '/dev.css', '/dev.mjs', '/sdk.mjs', '/graph.mjs', '/mock.mjs', '/sample.mjs', '/reproduce.mjs', '/analytics.mjs', '/coach.mjs', '/growth.mjs', '/demo', '/demo.mjs']);
+  '/dev', '/dev.css', '/dev.mjs', '/sdk.mjs', '/graph.mjs', '/mock.mjs', '/sample.mjs', '/reproduce.mjs', '/analytics.mjs', '/coach.mjs', '/growth.mjs', '/demo', '/demo.mjs', '/grass', '/grass.mjs']);
 const OPEN = new Set([...PUBLIC, '/login', '/login.js', '/sw.js', '/jds.css', '/app.css', '/manifest.webmanifest', '/icon-180.png', '/icon-512.png']);
 
 const json = (body, status = 200, extra = {}) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...HEADERS, ...extra } });
@@ -41,10 +41,10 @@ async function page(req, env, url, now) {
   }
   const file = await env.ASSETS.fetch(req), res = new Response(file.body, file);
   for (const [k, v] of Object.entries(HEADERS)) res.headers.set(k, v);
-  if (['/explore', '/dev', '/demo'].includes(url.pathname)) res.headers.delete('X-Robots-Tag');
-  if (['/dev', '/demo'].includes(url.pathname)) res.headers.set('Content-Security-Policy',HEADERS['Content-Security-Policy']+"; connect-src 'none'; object-src 'none'");
+  if (['/explore', '/dev', '/demo', '/grass'].includes(url.pathname)) res.headers.delete('X-Robots-Tag');
+  if (['/dev', '/demo', '/grass'].includes(url.pathname)) res.headers.set('Content-Security-Policy',HEADERS['Content-Security-Policy']+"; connect-src 'none'; object-src 'none'");
   // 실험실은 정적 HTML만 보낸다. 외부 분석 코드가 자동으로 추가되지 않게 한다.
-  res.headers.set('Cache-Control', ['/dev', '/demo'].includes(url.pathname) ? 'public, no-transform, no-cache' : 'private, no-cache');
+  res.headers.set('Cache-Control', ['/dev', '/demo', '/grass'].includes(url.pathname) ? 'public, no-transform, no-cache' : 'private, no-cache');
   return res;
 }
 

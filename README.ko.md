@@ -18,7 +18,7 @@ SDK만 설치하면 질문함, 재방문, 글감, 관계망, 24시간 조회수,
 
 **Turn forgotten replies into posts in your own voice.** Try the English or Korean editor, download a 4:5 card, or run the reply picker locally. The private dashboard is in Korean.
 
-**[Live demo, no sign-in](https://threads.jisong.dev/demo?lang=en)** · [가상 계정 체험판](https://threads.jisong.dev/demo) · [Try the editor](https://threads.jisong.dev/explore?lang=en) · [무료 체험](https://threads.jisong.dev/explore) · [Developer example](examples/reply-to-post/README.md)
+**[쓰레드 잔디 만들기](https://threads.jisong.dev/grass)** · **[Live demo, no sign-in](https://threads.jisong.dev/demo?lang=en)** · [가상 계정 체험판](https://threads.jisong.dev/demo) · [Try the editor](https://threads.jisong.dev/explore?lang=en) · [무료 체험](https://threads.jisong.dev/explore) · [Developer example](examples/reply-to-post/README.md)
 
 ```sh
 # Node 22.15+ · no API key, install or account needed

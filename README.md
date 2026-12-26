@@ -6,7 +6,7 @@ English | [한국어](README.ko.md)
 
 Automatically collects your Threads posts, hourly insights, and full reply history (thousands of past replies) every 10 minutes into your own Cloudflare D1 database, then exposes **18 MCP tools + 5 prompts** over **stateless OAuth 2.1 + Streamable HTTP** so Claude, ChatGPT, Codex, Gemini CLI, and Antigravity can audit your growth, mine forgotten replies for post ideas, and learn your real writing voice. Read-only Threads API — no auto-posting, no scraping.
 
-[Live Demo (EN)](https://threads.jisong.dev/demo?lang=en) · [Writing Editor](https://threads.jisong.dev/explore?lang=en) · [SDK Playground](https://threads.jisong.dev/dev?lang=en) · [npm SDK](https://www.npmjs.com/package/threads-10k-sdk) · [AI Setup Guide](docs/ai.md) · [Tool Reference](docs/tools.md)
+[Activity Grass Generator](https://threads.jisong.dev/grass?lang=en) · [Live Demo (EN)](https://threads.jisong.dev/demo?lang=en) · [Writing Editor](https://threads.jisong.dev/explore?lang=en) · [SDK Playground](https://threads.jisong.dev/dev?lang=en) · [npm SDK](https://www.npmjs.com/package/threads-10k-sdk) · [AI Setup Guide](docs/ai.md) · [Tool Reference](docs/tools.md)
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jsbang01357/threads-10k)
 
