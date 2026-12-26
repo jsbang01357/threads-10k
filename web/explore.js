@@ -8,6 +8,7 @@ const offline = document.documentElement.hasAttribute('data-offline');
 if (en) {
   document.documentElement.lang = 'en';
   if ($('dev-link')) $('dev-link').href = '/dev?lang=en';
+  if ($('demo-link')) $('demo-link').href = '/demo?lang=en';
   document.title = 'Threads 10k · Writing prompts';
   for (const item of document.querySelectorAll('[data-en]')) item.textContent = item.dataset.en;
   $('lang').textContent = '한국어';

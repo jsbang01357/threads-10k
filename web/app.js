@@ -38,7 +38,7 @@ const ext = (url, label, cls) => safe(url) ? h('a', { href: url, target: '_blank
 /* ---------- 자료 ---------- */
 
 // A와 C는 계산 모듈, D는 받은 표, S는 화면에 쓸 값
-let A, C, U, Cards, D = { replies: [] }, S, loaded = 0;
+let A, C, G, Say, U, Cards, D = { replies: [] }, S, loaded = 0;
 let ideaTopic = '', ideaQuery = '';
 let postSort = 'ts', postCount = 20, memo = '', pace, written = { q: {} };
 const rebuild = () => { S = C.guide(A.build(D, clock())); };
@@ -524,23 +524,54 @@ function welcome() {
     h('div', { class: 'j-actions' }, h('a', { class: 'j-btn', href: '#settings' }, '설정 열기')));
 }
 /** 지금 가장 도움이 되는 일. 계산은 coach.mjs가 한다. */
-const nudges = () => S.posts.length > 0 && S.nudges.length > 0 && panel('지금 가장 도움이 되는 일', null, h('ul', { class: 'list' }, S.nudges.slice(0, 3).map(x => {
+const nudges = () => {
+  const list = S.nudges.filter(x => !x.post);  // 퍼지는 글은 spreading()이 따로 보여 준다
+  return S.posts.length > 0 && list.length > 0 && panel('지금 가장 도움이 되는 일', null, h('ul', { class: 'list' }, list.slice(0, 3).map(x => {
   const p = x.post && S.posts.find(p => p.id === x.post);
   return h('li', {}, p ? h('button', { class: 'link', onclick: () => detail(p) }, h('strong', {}, x.title)) : h('a', { href: '#' + x.to }, h('strong', {}, x.title)), h('p', { class: 'muted' }, x.note));
-})));
+  })));
+};
+/** 평소보다 잘 퍼지는 글이 있으면 먼저 답할 댓글과 이어 올릴 글감을 보여 준다 */
+function spreading() {
+  const f = G.followUp(S);
+  if (!f) return null;
+  const p = f.post, first = line(p.text.split('\n')[0], 40);
+  return panel('지금 퍼지는 글', `평소의 ${p.boost}배`, h('button', { class: 'link clip', onclick: () => detail(p) }, line(p.text, 90)), h('p', { class: 'muted' }, `조회 ${n(p.now.views)} · ${ago(p.ts)}`),
+    h('h3', { class: 'sub' }, f.waiting ? `먼저 답할 댓글 ${f.waiting}개` : '댓글에 모두 답했습니다'), f.asks.length > 0 && h('ul', { class: 'list' }, f.asks.map(ask)),
+    h('h3', { class: 'sub' }, '이어 올리기'), f.ideas.map(i => fold('follow' + i.id, label(i), draft(i))), !f.ideas.length && empty('소재가 이어지는 초안이 없습니다. 댓글에 답한 이야기를 한 편으로 적어 보세요.'),
+    S.web && h('div', { class: 'j-actions' }, button('뒷이야기 글감으로', 'secondary', e => send('idea', { title: line('뒷이야기: ' + first, 40), body: '', topic: p.topic, source: '후속', reason: [`평소의 ${p.boost}배로 퍼진 글의 후속`, ...f.asks.filter(C.asking).map(r => '질문: ' + line(r.text, 60))].join(' · ') }, '글감에 담았습니다.', e.currentTarget))));
+}
+let turn = 0;
+/** 오늘 올릴 글 하나. 마음에 들지 않으면 소재가 다른 후보로 바꾼다. */
+function choice(list) {
+  const x = list[turn % list.length], i = x.idea;
+  return [h('p', { class: 'row' }, badge('추천', 'accent'), h('strong', {}, i.title), i.due && i.due !== S.overview.today && h('span', { class: 'muted' }, `원래 ${md(i.due)}`)), h('p', { class: 'muted' }, Say.why(x)), draft(i),
+    list.length > 1 && h('div', { class: 'j-actions' }, button(`다른 후보 ${turn % list.length + 1}/${list.length}`, 'ghost', () => { turn++; render(); }))];
+}
+/** 이번 주에 통한 것 하나와 다음 주에 바꿀 것 하나 */
+function reviewPanel() {
+  const r = G.review(S);
+  return S.posts.length > 0 && panel('주간 점검', `${md(r.start)}~${md(r.end)}`,
+    h('dl', { class: 'j-metrics' }, metric('새 팔로워', r.now.gain == null ? '모름' : plus(r.now.gain), r.before.gain == null ? null : `지난주 ${plus(r.before.gain)}`), metric('글 하나의 24시간 조회수', r.mid == null ? '미측정' : n(r.mid), r.usual == null ? `글 ${r.n}편` : `그 전에는 ${n(r.usual)} · 글 ${r.n}편`)),
+    h('h3', { class: 'sub' }, '통한 것'), r.worked && h('button', { class: 'link clip', onclick: () => detail(r.worked.post) }, line(r.worked.post.text, 90)), h('p', {}, Say.worked(r)),
+    h('h3', { class: 'sub' }, '다음 주에 바꿀 것'), h('p', {}, h('strong', {}, Say.change(r))), Say.judge(r) && h('p', { class: 'muted' }, Say.judge(r)),
+    h('p', { class: 'muted' }, (r.few ? '글이 5편보다 적어 참고만 하세요. ' : '') + '함께 나타난 경향이라 원인이라고 확정할 수는 없습니다.'));
+}
 function todo() {
-  const { due, late, done, next, now } = S.agenda, first = now || due[0], rest = due.filter(i => i !== first);
+  const { due, late, done, next, now } = S.agenda, { list } = G.pick(S), soon = now && A.slot(now) >= 0 ? now : null;
+  // 올릴 시각을 정해 둔 글이 때가 됐으면 그 글이 먼저다
+  const first = soon || (list.length ? null : now || due[0]), shown = first || list[turn % (list.length || 1)]?.idea, rest = due.filter(i => i !== shown), plan = G.replyPlan(S);
   const asks = waiting(), r = S.replied, went = r.today, each1 = went && Math.round(r.today_views / went);
   const step = (ok, title, ...kids) => h('li', { class: ok ? 'done' : null }, h('h3', {}, title), kids);
   const each = i => fold('today' + i.id, label(i), draft(i));
   return panel('오늘 할 일', null, h('ol', { class: 'steps' },
     step(!due.length && done, due.length ? `올릴 글 ${due.length}개` + (done ? ` · ${done}개는 올림` : '') : done ? `오늘 글 ${done}개를 올렸습니다` : '오늘 올릴 글이 없습니다',
-      first ? [h('p', {}, h('strong', {}, label(first))), draft(first)] : next && h('p', { class: 'muted' }, `다음 글 ${label(next)}`),
+      first ? [h('p', {}, h('strong', {}, label(first))), draft(first)] : list.length ? choice(list) : next && h('p', { class: 'muted' }, `다음 글 ${label(next)}`),
       rest.map(each), late.length > 0 && fold('late', `밀린 글 ${late.length}개`, late.map(each))),
     step(!asks.length, asks.length ? `답할 댓글 ${asks.length}개` : '댓글에 모두 답했습니다',
       asks.length > 0 && [h('ul', { class: 'list' }, asks.slice(0, 2).map(ask)), asks.length > 2 && h('p', {}, h('a', { href: '#replies' }, `나머지 ${asks.length - 2}개`))]),
-    step(went >= 3, went ? `남의 글에 답글 ${went}개` : '이슈가 된 글에 답글 달기',
-      went < 3 ? [h('p', { class: 'muted' }, '지금 크게 퍼지는 글을 골라 내 경험 한 줄을 보탭니다.'), spots()]
+    step(went >= (plan?.daily ?? 3), plan ? `남의 글에 답글 ${went}/${plan.daily}개` : went ? `남의 글에 답글 ${went}개` : '이슈가 된 글에 답글 달기',
+      plan ? [h('p', { class: 'muted' }, plan.done ? `오늘은 그만 달아도 됩니다. 조회 ${n(r.today_views)}회를 받았습니다.` : Say.replies(plan)), !plan.done && plan.tips.length > 0 && h('p', { class: 'muted' }, '300회를 넘긴 비율이 높았던 쪽: ' + plan.tips.map(t => `${t.name} ${t.value}(${t.spread}%)`).join(', ')), !plan.done && spots()] : went < 3 ? [h('p', { class: 'muted' }, '지금 크게 퍼지는 글을 골라 내 경험 한 줄을 보탭니다.'), spots()]
         : h('p', { class: 'muted' }, `조회 ${n(r.today_views)}회, 하나에 ${n(each1)}회` + (went >= 20 && each1 < r.mean ? `로 평소(${n(r.mean)}회)보다 적습니다. 오늘은 그만 달아도 됩니다.` : '입니다.')))));
 }
 function recent() {
@@ -724,10 +755,10 @@ const VIEWS = {
       [S.sync?.at && `${ago(S.sync.at)}에 받은 숫자`, o.events[0] && `${md(o.events[0][0])} ${o.events[0][1]}`].filter(Boolean).join(' · '),
       S.web && S.token && button('새로 받기', 'secondary', e => send('sync', {}, '새 숫자를 받았습니다.', e.currentTarget)),
       alerts(), S.web && !S.token && connection(true),
+      welcome(), goal(o), S.posts.length > 0 && todo(), spreading(), new Date(o.today).getUTCDay() === 1 && reviewPanel(), dailyPanel(), nudges(), recent(),
       S.web && S.token && panel('계정 분석',S.sync?.at?ago(S.sync.at)+' 수집':'첫 수집 대기',
         empty('글 '+n(S.posts.length)+'편 · 내가 쓴 댓글 '+n(S.written)+'개'+(S.backfill?' · 이전 댓글 수집 중':'')+(S.conversationPending?' · 대화 수집 중':'')),
         h('div',{class:'j-actions'},h('a',{class:'j-btn j-btn--sm',href:'#report'},'종합 분석'),h('a',{href:'#grass'},'활동 잔디'),h('a',{href:'#mine'},'수집 상태'))),
-      dailyPanel(), welcome(), goal(o), nudges(), S.posts.length > 0 && todo(), recent(),
       near.length > 0 && panel('지금 뜨는 이슈', '구글 트렌드', h('ul', { class: 'list' }, near.map(issue)), h('p', {}, h('a', { href: '#issues' }, `모두 보기 ${S.issues.length}개`))),
       S.web && panel('글감 메모', '한 줄이면 충분합니다', jot()), verdict(),
       live && panel('진행 중인 실험', null, h('p', {}, `${live.name}: ${live.arm_a}과 ${live.arm_b} 비교`), h('p', { class: 'muted' }, live.verdict)));
@@ -744,7 +775,7 @@ const VIEWS = {
   road() {
     const o = S.overview, whole = o.view_series.filter(d => !d.open).at(-1);
     return page(`${short(o.goal)} 명까지 가는 길`, S.step && o.followers != null ? `다음 고지 ${n(S.step)}명까지 ${n(S.step - o.followers)}명` : null, null,
-      !S.posts.length && welcome(), goal(o), planner(), S.posts.length > 0 && weeks(), sequels(), channels(),
+      !S.posts.length && welcome(), goal(o), planner(), reviewPanel(), S.posts.length > 0 && weeks(), sequels(), channels(),
       h('dl', { class: 'j-metrics' },
         o.goal_today != null && metric('오늘 목표선', n(o.goal_today), `다음 ${md(o.next_milestone.date)} ${n(o.next_milestone.followers)}명`),
         o.need_per_day != null && metric('필요한 하루 순증', n(o.need_per_day), o.best28 != null && `가장 좋던 4주는 하루 ${n(o.best28)}명`),
@@ -1020,7 +1051,8 @@ function render() {
 }
 addEventListener('hashchange', () => { if (S) { render(); scrollTo(0, 0); } });
 document.addEventListener('visibilitychange', () => { if (S && !document.hidden) freshen(); });
-Promise.all([import('/analytics.mjs'), import('/coach.mjs'), import('/updates.mjs'), import('/cards.mjs'), api('data')]).then(([a, c, u, cards, d]) => {
+Promise.all([import('/analytics.mjs'), import('/coach.mjs'), import('/growth.mjs'), import('/updates.mjs'), import('/cards.mjs'), api('data')]).then(([a, c, g, u, cards, d]) => {
+  G = g; Say = g.words(false);
   A = a; C = c; U = u; Cards = cards; absorb(d); rebuild(); loaded = clock();
   render();
   freshen();

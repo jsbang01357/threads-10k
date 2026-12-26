@@ -40,15 +40,15 @@ const PROMPTS = {
 6. 세 개를 보여 주고 어느 것을 담을지 물은 뒤, 고른 것만 save_idea로 담습니다. 댓글에서 찾은 글감은 reply_ids도 넣습니다.
 
 ${RULES}` },
-  weekly_review: { title: '이번 주 돌아보기', description: '이번 주 성적을 지난주와 견주고 다음 주에 할 일 세 가지를 고른다', arguments: [],
+  weekly_review: { title: '이번 주 돌아보기', description: '이번 주 성적을 지난주와 견주고 다음 주에 바꿀 것 한 가지를 고른다', arguments: [],
     text: () => `이번 주 쓰레드 성적을 함께 돌아봐 주세요.
 
 순서
-1. get_status로 이번 주와 지난주, 도달 계산을 봅니다. get_growth_report에 days 7을 넣어 오늘을 제외한 두 기간의 노출과 재방문을 대조하고 표본 수와 누락을 표시합니다.
+1. get_status로 이번 주와 지난주, 도달 계산을 봅니다. get_today_plan의 주간점검에서 통한 것과 바꿀 것을 봅니다. get_growth_report에 days 7을 넣어 오늘을 제외한 두 기간의 노출과 재방문을 대조하고 표본 수와 누락을 표시합니다.
 2. list_posts(days=7)와 compare_formats로 잘된 글과 안된 글을 견줍니다.
 3. get_reply_stats(date_from=7일 전)로 이번 주에 단 댓글의 수와 성적을, list_best_replies로 잘 퍼진 답글을 봅니다.
 
-답은 짧게: 숫자로 본 한 주 두세 줄, 잘된 까닭과 안된 까닭(근거가 되는 글과 숫자를 함께), 다음 주에 할 일 세 가지. 표본이 적거나 추정이면 그렇다고 적습니다. 며칠 만에 결론을 바꾸라고 권하지 않습니다.` },
+답은 짧게: 숫자로 본 한 주 두세 줄, 잘된 까닭과 안된 까닭(근거가 되는 글과 숫자를 함께), 다음 주에 바꿀 것 한 가지와 판단 기준. 표본이 적거나 추정이면 그렇다고 적습니다. 며칠 만에 결론을 바꾸라고 권하지 않습니다.` },
   polish_draft: { title: '초안 다듬기', description: '초안을 내 옛 글의 성적과 견주어 고친다', arguments: [{ name: 'draft', title: '초안', description: '다듬을 글', required: true }],
     text: a => `아래 초안을 다듬어 주세요. check_draft로 점검하고, list_posts(sort=followers)와 list_replies(sort_by=views, limit=30)로 제 말투를 확인한 뒤 고친 글을 하나만 보여 주세요. 무엇을 왜 바꿨는지 두세 줄로 적고, 없는 사실은 더하지 않습니다.
 

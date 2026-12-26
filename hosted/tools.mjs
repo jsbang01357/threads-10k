@@ -26,7 +26,19 @@ const brief = p => ({ id: p.id, 올린시각: time(p.ts), 글: cut(p.text, 500),
 const comment = r => ({ 누가: r.username, 언제: time(r.ts), 댓글: cut(r.text, 400), 내글: r.post_id, 주소: r.permalink });
 
 import { report } from './report.mjs';
+import { followUp, pick, replyPlan, review, words } from '../web/growth.mjs';
+const say = words(false), sketch = i => ({ id: i.id, 제목: i.title, 본문: i.body, 소재: i.topic, 올릴날: i.due });
 const TOOLS = {
+  get_today_plan: {
+    title: '오늘 할 일 하나씩', about: '오늘 올릴 글 추천과 까닭, 지금 퍼지는 글에서 먼저 답할 댓글과 이어 올릴 초안, 남의 글에 달 답글 수, 주간 점검. 추천은 소재별 지난 성적으로 고른 경향이지 예측이 아니다.',
+    run: async ({ S }) => {
+      const p = pick(S), f = followUp(S), r = replyPlan(S), w = review(S);
+      return { 오늘올린글: p.posted, 추천글: p.list.map(x => ({ ...sketch(x.idea), 까닭: say.why(x) })),
+        퍼지는글: f && { ...brief(f.post), 안내: OUTSIDE, 먼저답할댓글: f.asks.map(comment), 이어올릴초안: f.ideas.map(sketch) },
+        답글: r && { 하루권장: r.daily, 오늘단답글: r.today, 근거: say.replies(r), 잘퍼진쪽: r.tips.map(t => `${t.name} ${t.value}: ${t.spread}%가 300회를 넘김(${t.n}개)`) },
+        주간점검: { 기간: `${w.start}~${w.end}`, 통한것: say.worked(w), 통한글: w.worked && brief(w.worked.post), 바꿀것: say.change(w), 판단기준: say.judge(w), 글수: w.n, 글하나의24시간조회수: w.mid, 그전에는: w.usual }, 참고: '함께 나타난 경향이라 원인이라고 확정할 수 없습니다. 표본이 적으면 적다고 말해 주세요.' };
+    },
+  },
   get_growth_report: {
     title:'계정 종합 분석', about:'오늘을 뺀 최근 기간과 직전 기간의 실측 조회수, 콘텐츠 유형, 독자 재방문을 비교합니다. 표본 수와 누락을 확인하세요.',
     input:{days:{type:'integer',enum:[7,28,90],default:28}}, lean:true,

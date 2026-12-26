@@ -16,7 +16,7 @@ SDK만 설치하면 질문함, 재방문, 글감, 관계망, 24시간 조회수,
 
 **Turn forgotten replies into posts in your own voice.** Try the English or Korean editor, download a 4:5 card, or run the reply picker locally. The private dashboard is in Korean.
 
-[Try the editor](https://threads.jisong.dev/explore?lang=en) · [무료 체험](https://threads.jisong.dev/explore) · [Developer example](examples/reply-to-post/README.md)
+**[Live demo, no sign-in](https://threads.jisong.dev/demo?lang=en)** · [가상 계정 체험판](https://threads.jisong.dev/demo) · [Try the editor](https://threads.jisong.dev/explore?lang=en) · [무료 체험](https://threads.jisong.dev/explore) · [Developer example](examples/reply-to-post/README.md)
 
 ```sh
 # Node 22.15+ · no API key, install or account needed
@@ -40,7 +40,14 @@ npm run ideas
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jsbang01357/threads-10k)
 
-앱은 3.3, npm SDK는 3.0.0입니다. 달라진 점은 [업데이트 노트](UPDATES.md)에 있습니다.
+앱은 4.0, npm SDK는 3.0.0입니다. 달라진 점은 [업데이트 노트](UPDATES.md)에 있습니다.
+
+## 4.0 · 오늘 할 일만 남기기
+
+- **오늘 올릴 글:** 초안 가운데 하나를 소재별 지난 조회수와 새 팔로워로 고릅니다. 글감에 소재를 적어 두어야 견줄 수 있습니다.
+- **지금 퍼지는 글:** 먼저 답할 댓글과 이어 올릴 초안을 보여 줍니다.
+- **답글 수:** 조회 300회를 넘긴 비율로 하루 권장 수를 정합니다. 잰 답글이 50개 모이면 나옵니다.
+- **주간 점검:** 통한 것 하나와 바꿀 것 하나만 줍니다. 경향일 뿐 원인을 확정하지 않습니다.
 
 ## 3.3 · GitHub 활동 잔디와 종합 분석
 
@@ -229,10 +236,11 @@ codex mcp login threads_10k
 
 ## AI가 쓰는 도구
 
-도구는 17개이고, 기록을 바꾸는 것은 `save_idea` 하나입니다. 넣을 수 있는 조건은 [도구 안내](docs/tools.md)에 있습니다.
+도구는 18개이고, 기록을 바꾸는 것은 `save_idea` 하나입니다. 넣을 수 있는 조건은 [도구 안내](docs/tools.md)에 있습니다.
 
 | 도구 | 하는 일 |
 |---|---|
+| `get_today_plan` | 오늘 올릴 글, 퍼지는 글의 후속, 하루 답글 수, 주간 점검 |
 | `get_growth_report` | 게시 후 경과 시간별 실측 조회수, 콘텐츠와 독자 비교 |
 | `get_status` | 팔로워와 목표, 이번 주와 지난주, 댓글 수집 상태 |
 | `list_posts` | 내 글 목록과 성적 |
