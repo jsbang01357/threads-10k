@@ -43,7 +43,8 @@ async function page(req, env, url, now) {
   for (const [k, v] of Object.entries(HEADERS)) res.headers.set(k, v);
   if (url.pathname === '/explore' || url.pathname === '/dev') res.headers.delete('X-Robots-Tag');
   if (url.pathname === '/dev') res.headers.set('Content-Security-Policy',HEADERS['Content-Security-Policy']+"; connect-src 'none'; object-src 'none'");
-  res.headers.set('Cache-Control', 'private, no-cache');  // 바뀌지 않은 파일은 다시 받지 않는다
+  // 실험실은 정적 HTML만 보낸다. 외부 분석 코드가 자동으로 추가되지 않게 한다.
+  res.headers.set('Cache-Control', url.pathname === '/dev' ? 'public, no-transform, no-cache' : 'private, no-cache');
   return res;
 }
 

@@ -11,6 +11,7 @@ test('public lab has no network access or database dependency',async()=>{
   const env=setup();
   const page=await call(env,'/dev');
   assert.equal(page.headers.get('X-Robots-Tag'),null);
+  assert.match(page.headers.get('Cache-Control'),/no-transform/);
   assert.match(page.headers.get('Content-Security-Policy'),/connect-src 'none'/);
   for (const path of ['/playground','/dev/lab','/dev/recipes','/dev/export']) {
     const r=await call(env,path+'?lang=en&private=ignore');

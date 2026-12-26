@@ -5,7 +5,7 @@
 **Build your own Threads tools.** Move a reply from one question to another and watch the open inbox change from `r1` to `r2`. Take the same code into Node or a browser. No API key needed.
 
 ~~~sh
-npm install threads-10k-sdk@3.0.0
+npm install https://github.com/jsbang01357/threads-10k/releases/download/v3.0.0/threads-10k-sdk-3.0.0.tgz
 npx threads-10k inbox --sample --explain
 npx threads-10k simulate --mode retry
 ~~~

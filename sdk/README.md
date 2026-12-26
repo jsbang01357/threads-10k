@@ -5,7 +5,7 @@ Turn local JSON into an inbox, a reader report or a writing queue. ESM, TypeScri
 [Playground](https://threads.jisong.dev/dev?lang=en) · [한국어 실험실](https://threads.jisong.dev/dev) · [Source](https://github.com/jsbang01357/threads-10k)
 
 ~~~sh
-npm install threads-10k-sdk@3.0.0
+npm install https://github.com/jsbang01357/threads-10k/releases/download/v3.0.0/threads-10k-sdk-3.0.0.tgz
 npx threads-10k inbox --sample --explain
 ~~~
 
