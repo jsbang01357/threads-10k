@@ -908,6 +908,7 @@ function render() {
   untip();
   document.title = `${TABS[tab] || '더보기'} · 쓰레드 1만`;
   $('#explore-link').hidden = !S.web;
+  $('#dev-link').hidden = !S.web;
   $('#who').textContent = S.demo ? '가상 데이터' : S.me ? '@' + S.me : '';
   $('#nav').replaceChildren(...Object.entries(TABS).map(([k, v]) => h('li', {}, h('a', { href: '#' + k, 'aria-current': k === tab && 'page' }, v))));
   const asks = waiting().length;

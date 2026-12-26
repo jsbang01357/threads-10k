@@ -5,3 +5,5 @@ node_modules/
 .env*
 .DS_Store
 threads-demo.html
+sdk/dist/
+sdk/LICENSE

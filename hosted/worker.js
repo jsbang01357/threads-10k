@@ -18,13 +18,16 @@ const HEADERS = {
   'Strict-Transport-Security': 'max-age=31536000',
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 };
-// 로그인 화면을 그리는 데 필요한 파일. 개인 자료는 없다.
-const PUBLIC = new Set(['/explore', '/explore.js', '/explore.css', '/cards.mjs', '/harvest.mjs']);
+// 공개 화면과 순수 계산 모듈만 허용한다. 사용자 기록과 앱 코드는 로그인 뒤에 제공한다.
+const PUBLIC = new Set(['/explore', '/explore.js', '/explore.css', '/cards.mjs', '/harvest.mjs',
+  '/dev', '/dev.css', '/dev.mjs', '/sdk.mjs', '/graph.mjs', '/mock.mjs', '/sample.mjs', '/reproduce.mjs', '/analytics.mjs', '/coach.mjs']);
 const OPEN = new Set([...PUBLIC, '/login', '/login.js', '/sw.js', '/jds.css', '/app.css', '/manifest.webmanifest', '/icon-180.png', '/icon-512.png']);
 
 const json = (body, status = 200, extra = {}) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...HEADERS, ...extra } });
 
 async function page(req, env, url, now) {
+  const dev = new Map([['/playground','playground'],['/dev/lab','playground'],['/dev/export','export'],['/dev/recipes','recipes'],['/dev/','']]);
+  if (dev.has(url.pathname)) return new Response(null,{status:302,headers:{...HEADERS,Location:'/dev'+(url.searchParams.get('lang')==='en'?'?lang=en':'')+'#'+dev.get(url.pathname)}});
   if (url.pathname === '/dashboard') {
     const target = await session(req, env, now) ? '/' : '/login';
     return new Response(null, { status: 302, headers: { ...HEADERS, Location: target } });
@@ -38,7 +41,8 @@ async function page(req, env, url, now) {
   }
   const file = await env.ASSETS.fetch(req), res = new Response(file.body, file);
   for (const [k, v] of Object.entries(HEADERS)) res.headers.set(k, v);
-  if (url.pathname === '/explore') res.headers.delete('X-Robots-Tag');
+  if (url.pathname === '/explore' || url.pathname === '/dev') res.headers.delete('X-Robots-Tag');
+  if (url.pathname === '/dev') res.headers.set('Content-Security-Policy',HEADERS['Content-Security-Policy']+"; connect-src 'none'; object-src 'none'");
   res.headers.set('Cache-Control', 'private, no-cache');  // 바뀌지 않은 파일은 다시 받지 않는다
   return res;
 }

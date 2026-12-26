@@ -1,0 +1,93 @@
+*{box-sizing:border-box}
+:root{--ink:#101f3d;--dim:#536483;--line:#dae2ef;--blue:#2354df;--tint:#edf3ff;--mono:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ink);font:16px/1.58 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",system-ui,sans-serif;letter-spacing:-.025em;word-break:keep-all;overflow-wrap:anywhere;scroll-padding:25px}
+body,h1,h2,p,pre{margin:0}
+[hidden]{display:none!important}
+header,main,footer{width:min(92%,1140px);margin:auto}
+header,nav,.brand,.actions,.head,.bar,footer,.terminalbar,.eyebrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,footer{height:80px;border-bottom:1px solid var(--line);font-size:.93rem}
+nav{margin-left:auto;gap:28px;font-weight:600}
+.brand{font-weight:800;font-size:1.18rem;gap:9px}
+.divider{color:#acb7cc}
+a{color:inherit;text-decoration:none}
+nav a:hover,footer a:hover{color:var(--blue)}
+button,.button,.primary,select,input{font:inherit;color:inherit;letter-spacing:inherit;border:1px solid var(--line);background:white;border-radius:9px;cursor:pointer;font-weight:650;padding:10px 17px;line-height:1.45}
+button:hover,.button:hover,select:hover{border-color:var(--blue);color:var(--blue)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #79a2ff;outline-offset:2px}
+#lang{margin-left:15px;padding:6px 10px;font-size:.8rem}
+.git{font-weight:700}
+.primary{background:var(--blue);color:white;border-color:transparent}
+.primary:hover{background:#173fb5;color:white}
+section{padding:50px 0;border-bottom:1px solid var(--line)}
+.hero{display:grid;grid-template-columns:1.1fr 1fr;gap:45px;align-items:center;padding:60px 0}
+.eyebrow,.local,#exampleId{font:650 .77rem/1.5 var(--mono);letter-spacing:.04em;color:var(--blue)}
+.dot{width:8px;height:8px;border-radius:50%;background:#285afe;box-shadow:0 0 0 4px var(--tint)}
+h1{font-size:clamp(2.4rem,5vw,4.1rem);line-height:1.13;letter-spacing:-.052em;word-spacing:.045em;margin:19px 0}
+em{color:var(--blue);font-style:normal}
+p,.note,small{color:var(--dim)}
+.hero p{font-size:1.12rem;max-width:26em;line-height:1.74}
+.hero .actions,#export .actions{margin-top:26px}
+.specimen{padding:27px 8%;background:radial-gradient(#c0d4ff 1px,transparent 1px) 0 0/14px 14px,var(--tint);border-radius:22px}
+.terminal,.codebox{padding:17px 22px;background:#101f3d;color:#fff;border-radius:14px}
+.terminal{box-shadow:0 12px 28px #0d2f7930}
+.terminalbar{gap:6px;font:12px var(--mono);color:#a2b2d1}
+i{display:block;width:8px;height:8px;border-radius:50%;background:#61708b}
+.terminalbar span{margin-left:auto}
+code{display:block;margin:20px 0;font:clamp(.73rem,1.1vw,.93rem)/1.8 var(--mono);letter-spacing:-.04em}
+code span{color:#c0a0ff}u{color:#8ae9cb;text-decoration:none}code b{color:#94bdff}
+.example{background:#20375f;padding:13px 16px;border-radius:9px}
+.example strong{display:block;margin-top:4px}
+#exampleId,#switch{color:#a6c8ff}
+#switch{padding:14px 0 0;font-size:.84rem;background:none;border:none}
+#switch:hover{color:white}
+h2{font-size:clamp(1.65rem,3vw,2.25rem);line-height:1.2;letter-spacing:-.055em;margin:10px 0 16px}
+.head,.bar,footer{justify-content:space-between}
+.local{font-family:inherit;letter-spacing:0;border-radius:22px;padding:5px 12px;background:#e2f7ef;color:#176855}
+#tabs{gap:7px;margin:12px 0 13px}
+#tabs button,select,#repro button,details button{font-size:.9rem;padding:8px 13px}
+[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:white}
+[aria-pressed=true]:hover{color:white;background:var(--blue)}
+.workspace,#uses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:21px 0 13px}
+article{border:1px solid var(--line);border-radius:14px;overflow:hidden;min-width:0}
+.bar{background:#f6f8fc;padding:12px 15px;min-height:57px;gap:7px;border-bottom:1px solid var(--line);font-size:.88rem}
+.bar b{margin-right:auto}
+.bar button{font-size:.82rem;padding:5px 10px}
+textarea,pre,input{font:13px/1.65 var(--mono);letter-spacing:0;word-break:break-word;white-space:pre-wrap}
+textarea,#output{display:block;width:100%;height:350px;overflow:auto;border:0;resize:vertical;padding:18px;color:var(--ink)}
+textarea{background:#fbfcff;outline-offset:-3px!important}
+details{border-top:1px solid var(--line);font-size:.89rem;padding:12px 17px}
+summary{cursor:pointer;color:var(--blue);font-weight:650}
+details p,#mock{margin-top:12px}
+input{cursor:text;width:100%;margin:10px 0}
+#status{color:#127255}
+#status.error,#notice{color:#b52a38}
+#notice{margin-top:10px}
+#reasons{margin-top:12px}
+#reasons div{font-size:.86rem;display:flex;justify-content:space-between;padding:6px;border-top:1px solid var(--line)}
+#reasons strong{color:var(--blue)}
+#visual canvas{display:block;width:min(100%,240px);margin:0 auto 12px;border-radius:10px}
+#visual svg{width:100%;max-height:265px;background:#f6f9ff;border-radius:10px}
+#visual p{padding-bottom:10px}
+.codebox{margin:18px 0 10px}
+.codebox .bar{background:none;border:none;color:#bdcef3;min-height:auto;padding:0 0 12px}
+.codebox button{background:#20375f;color:#fff;border-color:#435779}
+.codebox pre{color:#a9f3d9;overflow:auto}
+.note{font-size:.87rem}
+#uses{grid-template-columns:repeat(3,minmax(0,1fr))}
+#uses a{padding:20px;border:1px solid var(--line);border-radius:12px}
+#uses a:hover{border-color:var(--blue);background:#f6f9ff}
+#uses strong{display:block;color:var(--blue);font:600 .95rem var(--mono);margin-bottom:10px}
+footer{border:0;color:var(--dim);margin-bottom:20px}
+@media(max-width:900px){
+.hero,.workspace{grid-template-columns:minmax(0,1fr);gap:20px}
+.hero{padding:37px 0}.hero p{max-width:36em}nav{display:none}#lang{margin-left:auto}
+.specimen{padding:20px}.terminal{max-width:520px;margin:auto}
+#uses{grid-template-columns:1fr 1fr}section{padding:30px 0}
+}
+@media(max-width:540px){
+header{height:66px;gap:7px;font-size:.82rem}.brand{font-size:1rem}.brand img{width:25px;height:25px}.divider,header>b{display:none}
+.hero p{font-size:1rem}.specimen{padding:10px}.terminal,.codebox{padding:15px}
+#uses{grid-template-columns:1fr}.head{gap:0}#tabs button{font-size:.84rem;padding:7px 9px}
+textarea{height:245px}#output{height:310px}.bar{padding:10px;gap:5px}.bar button{padding:5px 7px}
+.actions{gap:7px}.actions a{padding:10px 12px;font-size:.9rem}
+}

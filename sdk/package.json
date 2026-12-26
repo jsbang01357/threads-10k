@@ -1,0 +1,25 @@
+{
+  "name": "threads-10k-sdk",
+  "version": "3.0.0",
+  "description": "Local Threads reply analytics, mock API and export tools",
+  "license": "MIT",
+  "type": "module",
+  "repository": {"type":"git","url":"git+https://github.com/jsbang01357/threads-10k.git","directory":"sdk"},
+  "keywords":["threads","analytics","replies","cli","social-media"],
+  "sideEffects": false,
+  "engines": {"node": ">=22.15"},
+  "files": ["dist/sdk.mjs","dist/analytics.mjs","dist/coach.mjs","dist/harvest.mjs","dist/cards.mjs","dist/graph.mjs","dist/mock.mjs","dist/sample.mjs","index.d.ts","graph.d.ts","cards.d.ts","sample.d.ts","mock.d.ts","cli.mjs","example.mjs","check.test.mjs"],
+  "bin": {"threads-10k": "./cli.mjs"},
+  "exports": {
+    ".": {"types":"./index.d.ts","import":"./dist/sdk.mjs"},
+    "./mock": {"types":"./mock.d.ts","import":"./dist/mock.mjs"},
+    "./graph": {"types":"./graph.d.ts","import":"./dist/graph.mjs"},
+    "./cards": {"types":"./cards.d.ts","import":"./dist/cards.mjs"},
+    "./sample": {"types":"./sample.d.ts","import":"./dist/sample.mjs"}
+  },
+  "scripts": {
+    "build":"node build.mjs",
+    "prepack":"node build.mjs",
+    "test":"node --test check.test.mjs"
+  }
+}

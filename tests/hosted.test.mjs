@@ -21,8 +21,8 @@ test('공개 홈과 로그인 외에는 계정 자료를 인증 없이 열 수 �
   const env = setup();
   const home = await call(env, '/');
   assert.deepEqual([home.status, home.headers.get('Location')], [302, '/explore']);
-  for (const p of ['/app.js', '/analytics.mjs', '/map.js', '/api/data', '/api/replies', '/api/account', '/config.json']) assert.equal((await call(env, p)).status, 401, p);
-  for (const p of ['/login', '/login.js', '/jds.css', '/explore', '/explore.js', '/cards.mjs', '/harvest.mjs', '/explore.css']) assert.equal((await call(env, p)).status, 200, p);
+  for (const p of ['/app.js', '/api/export', '/api/ideas', '/map.js', '/api/data', '/api/replies', '/api/account', '/config.json']) assert.equal((await call(env, p)).status, 401, p);
+  for (const p of ['/dev', '/dev.css', '/dev.mjs', '/sdk.mjs', '/sample.mjs', '/mock.mjs', '/analytics.mjs', '/coach.mjs', '/reproduce.mjs', '/graph.mjs', '/login', '/login.js', '/jds.css', '/explore', '/explore.js', '/cards.mjs', '/harvest.mjs', '/explore.css']) assert.equal((await call(env, p)).status, 200, p);
   for (const p of ['/api/idea', '/api/sync', '/api/token', '/api/account', '/api/logout']) assert.equal((await call(env, p, {})).status, 401, p);
   assert.match(home.headers.get('Content-Security-Policy'), /frame-ancestors 'none'/);
 });

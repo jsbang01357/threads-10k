@@ -1,12 +1,15 @@
 {
   "name": "threads-10k",
-  "version": "2.2.0",
+  "version": "3.0.0",
   "private": true,
   "description": "내 쓰레드 기록을 스스로 모아 1만 팔로워까지 돕는 개인용 웹앱",
   "license": "MIT",
   "type": "module",
   "engines": { "node": ">=22.15" },
   "scripts": {
+    "sdk": "node sdk/build.mjs && node sdk/example.mjs",
+    "sdk:test": "node sdk/build.mjs && node --test sdk/check.test.mjs",
+    "sdk:pack": "npm pack ./sdk",
     "demo": "node examples/reply-to-post/demo.mjs",
     "ideas": "node examples/reply-to-post/index.mjs",
     "dev": "npm run tables:local && wrangler dev",

@@ -1,0 +1,34 @@
+export type Flags = { hidden?: boolean | number; gone?: number | boolean | null; skip?: boolean | number; lost?: boolean | number };
+export type Post = Flags & { id:string; text?:string; ts?:number };
+export type Reply = Flags & { id:string; post_id:string; parent_id?:string|null; username?:string|null; text:string; ts:number; mine?:boolean|number };
+export type Outgoing = Flags & { id:string; text:string; views?:number|null; used?:boolean };
+export interface Input {
+  me?: string | null; now?: number; partial?:boolean; posts?:Post[]; replies?:Reply[];
+  outgoing?:Outgoing[]; draft?:string; previous?:string[]; limit?:number;
+  snapshots?:{post_id:string; at:number; views:number|null}[];
+}
+export type Conversation = Input & {me:string;now:number;posts:Post[];replies:Reply[]};
+export type Summary = {start:string;end:string;total:number;returning:number};
+export type Question = Pick<Reply,'id'|'post_id'|'text'>;
+export type Mapping = Record<string,string>;
+export const version: string;
+export function convert(raw:unknown,mapping?:Mapping):Input;
+export function fromExport(raw:unknown,now?:number):Input;
+export function inbox(input:Conversation):Question[];
+export function explainInbox(input:Conversation):{value:Question[];rows:{id:string;reason:string;by?:string}[]};
+export function returning(input:Conversation):Summary;
+export function network(input:Conversation):{nodes:{id:string}[];edges:{source:string;target:string;weight:number}[];missing:number};
+export function ideas(input:Input):{id:string;text:string;views:number|null;kind:string}[];
+export function growth(input:Input):{id:string;views:number|null;at:number|null;offset:number|null}[];
+export function style(input:Input):{posts:number;meanLength:number|null;questions:number;multiline:number;unique:number};
+export function overlap(input:Input):{index:number;similarity:number}[];
+export function alike(a:string,b:string):number;
+export function asking(r:{text:string}):boolean;
+export const recipes:Readonly<{inbox:typeof inbox;returning:typeof returning;ideas:typeof ideas;network:typeof network;growth:typeof growth;style:typeof style;overlap:typeof overlap}>;
+export type Recipe=keyof typeof recipes;
+type Options={mapping?:Mapping;now?:number};
+type Result<R extends Recipe>=ReturnType<typeof recipes[R]>;
+type Details<R extends Recipe>={value:Result<R>;rows?:{id:string;reason:string;by?:string}[];scope:{now:number|null;partial:boolean|null;posts?:number;replies?:number;outgoing?:number}};
+export function analyze<R extends Recipe>(recipe:R,raw:unknown,options?:Options & {explain?:false}):Result<R>;
+export function analyze<R extends Recipe>(recipe:R,raw:unknown,options:Options & {explain:true}):Details<R>;
+export function analyze<R extends Recipe>(recipe:R,raw:unknown,options:Options & {explain:boolean}):Details<R>|Result<R>;

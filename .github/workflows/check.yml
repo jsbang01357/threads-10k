@@ -13,6 +13,8 @@ jobs:
         with:
           node-version: '22'
       - run: npm test
+      - run: npm run sdk:test
+      - run: npm run sdk:pack
       - run: npm run ideas
       - run: npm run demo
       - run: test -s threads-demo.html

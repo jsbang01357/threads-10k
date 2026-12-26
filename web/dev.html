@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Threads 10k SDK Playground · Analyze replies, test pagination and build your own Threads tools with local JSON. 브라우저에서 질문함, 관계망, 글감을 만들고 코드를 가져가세요.">
+<meta name="referrer" content="no-referrer">
+<title>Threads 10k SDK · Playground</title>
+<link rel="icon" href="/icon-180.png">
+<link rel="stylesheet" href="/dev.css">
+</head>
+<body>
+<header><a class="brand" href="/explore"><img src="/icon-180.png" width="31" height="31" alt="">Threads 10k</a><span class="divider">/</span><b>Developers</b>
+<nav><a href="#playground">Playground</a><a href="#recipes" data-en="Recipes">예제</a><a href="#export" data-en="Install">설치</a></nav>
+<button id="lang">EN</button><a class="git" href="https://github.com/jsbang01357/threads-10k">GitHub ↗</a></header>
+<main>
+<section class="hero">
+  <div><div class="eyebrow"><span class="dot"></span> OPEN SOURCE &nbsp; / &nbsp; MIT &nbsp; / &nbsp; v3.0.0</div>
+    <h1>Threads 10k <em>SDK</em></h1>
+    <p data-en="Turn replies into a support inbox, a reader graph or your next post. Run the code here and take it into your own app.">댓글로 질문함도, 독자 관계망도, 다음 글도 만들어 보세요. 여기서 돌려 본 코드를 내 앱에 그대로 가져갈 수 있어요.</p>
+    <div class="actions"><a class="primary" href="#playground" data-en="Try it now ↓">바로 실행하기 ↓</a><a class="button" href="#export" data-en="Get the SDK">SDK 가져가기</a></div>
+  </div>
+  <div class="specimen">
+    <div class="terminal"><div class="terminalbar"><i></i><i></i><i></i><span>inbox.mjs</span></div>
+    <code><span>import</span> { inbox } <span>from</span> <u>'threads-10k-sdk'</u><br><span>const</span> open = <b>inbox</b>(data)</code>
+    <div class="example"><small id="exampleId"></small><strong id="question"></strong></div>
+    <button id="switch" data-en="Move the answer to this question ↗">이 질문에 답글 옮겨 보기 ↗</button></div>
+  </div>
+</section>
+<section id="playground">
+  <div class="head"><h2>Playground</h2><span class="local" data-en="Local only · No token required">기기 안에서만 실행 · 토큰 불필요</span></div>
+  <div id="tabs" class="actions"></div>
+  <p id="hint"></p>
+  <div id="mock" hidden><label><span data-en="Simulate">모의 응답</span> <select id="mode"><option value="ok">200 · 100 + 75</option><option value="retry">429 → 200</option><option value="failure">200 → 503</option><option value="expired">401</option><option value="rate">429</option></select></label></div>
+  <div class="workspace">
+    <article><div class="bar"><b id="source">JSON</b><button id="open" data-en="Open file">파일 열기</button><input type="file" accept=".json,application/json" hidden id="file"><button id="reset" data-en="Reset">예제 복원</button><button class="primary" id="run" data-en="Run ▶">실행 ▶</button></div>
+      <textarea id="input" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="JSON"></textarea>
+      <details id="mapping"><summary data-en="Column mapping & conversion">열 이름 매핑과 변환</summary>
+      <p data-en="Map SDK fields to your column names. Use an object with named tables. Threads 10k backups are detected automatically.">SDK 필드에 내 열 이름을 지정하세요. 표별 배열을 담은 객체를 입력하면 돼요. Threads 10k 백업은 자동 인식해요.</p>
+      <input type="text" id="columns" autocomplete="off" aria-label="Column mapping JSON" placeholder='{"id":"commentId","ts":"createdAt","parent_id":"parentId"}'>
+      <button id="convert" data-en="Save converted JSON locally">변환한 JSON 저장</button></details>
+    </article>
+    <article><div class="bar"><b id="status" aria-live="polite"></b><button id="save" data-en="Download">결과 저장</button></div>
+      <div id="output"><div id="visual"></div><pre id="result"></pre><div id="reasons"></div></div>
+    </article>
+  </div>
+  <div class="actions" id="repro" hidden><label><span data-en="Reply">댓글</span> <select id="target"></select></label><button id="test" data-en="Create synthetic test">가상 데이터로 테스트 만들기</button>
+  <small data-en="Replaces names, IDs, text and times. Check before sharing.">이름·ID·본문·시각을 교체해요. 공유 전에 확인하세요.</small></div>
+  <div id="notice" role="alert"></div>
+  <div class="codebox"><div class="bar"><b>JavaScript · ESM</b><button id="copy" data-en="Copy">코드 복사</button><button id="take" data-en="Save .mjs">.mjs 저장</button></div><pre id="code"></pre></div>
+  <p class="note" data-en="Your JSON stays in this tab. Results can contain real names and text. The code includes column mappings and settings only.">입력은 이 탭에서만 처리해요. 결과 파일에는 이름과 원문이 들어갈 수 있어요. 코드에는 매핑과 실행 옵션만 담아요.</p>
+</section>
+<section id="export">
+  <div class="eyebrow">QUICKSTART</div><h2 data-en="Take it into your project">내 프로젝트로 가져가기</h2>
+  <p data-en="Install the release with Node 22.15+ or unzip the standalone kit and run node example.mjs. No runtime dependencies.">Node 22.15 이상에서 릴리스 패키지를 설치하거나, 예제 ZIP을 풀고 node example.mjs를 실행하세요. 추가 라이브러리는 필요 없어요.</p>
+  <div class="codebox"><div class="bar"><b>Terminal</b><button id="installCopy" data-en="Copy">설치 명령 복사</button></div><pre id="install">npm install threads-10k-sdk@3.0.0
+npx threads-10k inbox --sample --explain</pre></div>
+  <div class="actions"><a class="primary" href="https://github.com/jsbang01357/threads-10k/releases/download/v3.0.0/threads-10k-kit-3.0.0.zip" data-en="Example ZIP ↓">예제 ZIP ↓</a><a class="button" href="https://github.com/jsbang01357/threads-10k/releases/download/v3.0.0/threads-10k-sdk-3.0.0.tgz">SDK .tgz ↓</a><a class="button" href="https://github.com/jsbang01357/threads-10k/tree/v3.0.0/sdk" data-en="SDK docs ↗">SDK 문서 ↗</a><a class="button" href="https://github.com/jsbang01357/threads-10k/fork" data-en="Fork the app ↗">앱 전체 포크 ↗</a></div>
+</section>
+<section id="recipes"><div class="eyebrow">RECIPES</div><h2 data-en="What will you build?">어디에 써 볼까?</h2><div id="uses"></div></section>
+</main>
+<footer>Threads 10k SDK · MIT <a href="/explore" data-en="Writing tools ↗">글쓰기 도구 ↗</a></footer>
+<script type="module" src="/dev.mjs"></script>
+</body></html>
