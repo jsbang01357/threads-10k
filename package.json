@@ -1,6 +1,6 @@
 {
   "name": "threads-10k",
-  "version": "3.0.0",
+  "version": "3.3.0",
   "private": true,
   "description": "내 쓰레드 기록을 스스로 모아 1만 팔로워까지 돕는 개인용 웹앱",
   "license": "MIT",

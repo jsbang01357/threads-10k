@@ -22,7 +22,12 @@ export function local(storage) {
   return { prepare: query, batch: async list => storage.transactionSync(() => list.map(run)) };
 }
 
+import { activity, sharing } from './grass.mjs';
+import { report } from './report.mjs';
+
 const JOBS = {
+  activity, sharing,
+  report: (env,d,now)=>report(env.DB,now,d.days),
   data: (env, d, now) => everything(env.DB, now, d),
   replies: (env, d) => older(env.DB, d.part),
   export: env => dump(env.DB),

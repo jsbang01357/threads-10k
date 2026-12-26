@@ -515,7 +515,7 @@ function goal(o) {
 }
 /** 처음 온 사람에게 보여 주는 순서 */
 function welcome() {
-  if (!S.web || (S.planned && S.token)) return null;
+  if (!S.web || !S.token || S.planned) return null;
   const step = (ok, title, text) => h('li', { class: ok ? 'done' : null }, h('h3', {}, title), !ok && h('p', { class: 'muted' }, text));
   return panel('시작하기', null, h('ol', { class: 'steps' },
     step(S.token, '쓰레드 연결하기', '내 글과 댓글, 팔로워 숫자를 10분마다 받아 옵니다. 글을 올리거나 답글을 달지는 않습니다.'),
@@ -625,16 +625,109 @@ const ICONS = {
   today: 'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4M9 15l2 2 4-4', mine: 'M4 4h16v12H8l-4 4zM8 8h8M8 12h5', replies: 'M4 5h16v11H10l-5 4v-4H4z', ideas: 'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4',
   network: 'M8 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M20 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M14 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0M8 6l8 1M7 8l4 8M17 9l-4 7', more: 'M4 7h16M4 12h16M4 17h16'
 };
-const TABS = { today: '오늘', issues: '이슈', replies: '답글', ideas: '글감', road: '1만', posts: '성과', mine: '내 댓글', network: '관계망', tests: '실험', bench: '벤치마킹', settings: '설정' };
-const MORE = { issues: '한국의 급상승 검색어', road: '팔로워 목표와 성장 예상', posts: '글마다 조회수와 새 팔로워, 어떤 글이 잘됐나', tests: '두 가지 방식을 견주어 보기', bench: '지켜보는 계정과 모아 둔 외부 글', settings: '목표, 쓰레드 연결, 내 AI 연결, 로그인' };
+const TABS = { today: '오늘', report:'종합 분석', grass:'활동 잔디', issues: '이슈', replies: '답글', ideas: '글감', road: '1만', posts: '성과', mine: '내 댓글', network: '관계망', tests: '실험', bench: '벤치마킹', settings: '설정' };
+const MORE = { report:'콘텐츠·노출·독자 변화', grass:'GitHub README용 SVG', issues: '한국의 급상승 검색어', road: '팔로워 목표와 성장 예상', posts: '글마다 조회수와 새 팔로워, 어떤 글이 잘됐나', tests: '두 가지 방식을 견주어 보기', bench: '지켜보는 계정과 모아 둔 외부 글', settings: '목표, 쓰레드 연결, 내 AI 연결, 로그인' };
+
+const entriesForApp = tabs => Object.entries(tabs).filter(([key])=>S.web || !['report','grass'].includes(key));
+let reportDays=28;
+function reportView() {
+  const box=h('div',{class:'stack'},empty('수집한 기록을 비교하고 있어요.'));
+  const picker=select([7,28,90].map(k=>[k,k+'일']),reportDays,{'aria-label':'분석 기간',onchange:e=>{reportDays=Number(e.target.value);render();}},null);
+  api('report?days='+reportDays).then(r=>{
+    const {current:a,previous:b}=r;
+    const row=(...cells)=>h('tr',{},cells.map((v,i)=>h('td',{class:i?'j-num':null},v)));
+    const value=x=>x.n?n(Math.round(x.median))+'회':'미측정';
+    const measure=x=>value(x)+' · '+x.n+'/'+x.eligible;
+    const change=(x,y)=>x.n<5||y.n<5?'표본 부족':y.median===0?'기준 0회':(x.median>y.median?'+':'')+Math.round(100*(x.median/y.median-1))+'%';
+    const prompt='내 Threads 계정의 실측 집계입니다. 직전 기간과 비교해 노출과 독자 변화, 표본이 충분한 콘텐츠 차이 한 가지를 설명해 줘. 혼동할 요인과 측정 누락을 밝히고 다음 주 한 변수만 바꾸는 실험과 판단 기준을 제안해 줘.\n'+JSON.stringify(r);
+    const groups=[...new Set(r.content.map(x=>x.factor))];
+    const content=h('div',{});
+    function draw(factor) {
+      const list=r.content.filter(x=>x.factor===factor);
+      content.replaceChildren(...list.map(x=>h('div',{class:'signal'},
+        h('div',{class:'row between'},h('strong',{},x.label),h('span',{},n(Math.round(x.median))+'회 · '+x.n+'편'+(x.n<5?' · 표본 부족':''))),
+        h('div',{class:'track'},h('i',{style:'width:'+100*x.median/Math.max(1,...list.map(v=>v.median))+'%'})))));
+    }
+    if(groups.length)draw(groups[0]);
+    box.replaceChildren(...[
+      r.warning&&callout('warn','수집 상태',r.warning),
+      panel(a.start+' ~ '+a.end,'직전 '+b.start+' ~ '+b.end,
+        h('dl',{class:'j-metrics'},metric('게시물',n(a.posts)+'편','직전 '+n(b.posts)+'편'),
+          metric('24시간 조회수',value(a.exposure[2]),'중앙값 · '+change(a.exposure[2],b.exposure[2])),
+          metric('댓글 작성자',n(a.readers)+'명','직전 '+n(b.readers)+'명'),metric('두 기간 모두 방문',n(r.retained)+'명','직전 독자 '+n(b.readers)+'명 중'))),
+      panel('노출 변화','조회수 중앙값 · 측정/대상',
+        table([['게시 후'],['이번',1],['직전',1],['변화',1]],a.exposure.map((x,i)=>row(x.hours+'시간',measure(x),measure(b.exposure[i]),change(x,b.exposure[i]))),'시간별 조회수'),
+        empty(r.guide)),
+      panel('콘텐츠별 차이','24시간 조회수 중앙값',groups.length?
+        [select(groups,groups[0],{'aria-label':'비교 기준',onchange:e=>draw(e.target.value)},null),content]:
+        empty('발행 25시간이 지난 글에 24시간 관측값이 있어야 비교할 수 있어요.')),
+      panel('독자 관계','댓글 작성자명 기준',
+        table([['지표'],['이번',1],['직전',1]],[['받은 댓글','replies'],['작성자','readers'],['단골','returning']].map(([k,v])=>row(k,n(a[v]),n(b[v]))),'독자 변화'),
+        empty('이번 기간에만 보인 계정 '+n(a.readers-r.retained)+'개 · 직전 기간에만 보인 계정 '+n(b.readers-r.retained)+'개. 팔로우나 이탈 여부는 알 수 없어요.')),
+      panel('AI와 다음 실험 정하기','원문과 계정명 제외',empty('집계와 질문을 복사해 내 AI에 붙여 넣거나 연결된 AI에 get_growth_report를 요청하세요.'),
+        h('div',{class:'j-actions'},copy(prompt),h('a',{href:'#tests'},'실험 열기 →')),fold('report','복사할 내용 보기',h('p',{class:'pre'},prompt)))
+    ].filter(Boolean));
+  }).catch(e=>box.replaceChildren(empty(e.message)));
+  return page('종합 분석','오늘을 제외한 한국 날짜 기준',picker,box);
+}
+function grassView() {
+  const box=h('div',{class:'stack'},empty('잔디를 그리는 중입니다.'));
+  async function init(){
+    let state=await api('grass-share',{action:'status'}), seq=0, svg;
+    const image=h('div',{class:'grass-preview'}), share=h('div',{class:'stack'});
+    const option=(names,key,label)=>select(names.map((v,i)=>[i,v]),state[key]??0,{'aria-label':label,onchange:draw},null);
+    const mode=option(['글과 내가 쓴 댓글','내 글','내가 쓴 댓글'],'mode','공개할 활동'),theme=option(['코발트','그린','퍼플'],'theme','색상');
+    const save=button('SVG 저장','secondary',()=>{
+      const a=h('a',{href:URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'})),download:'threads-activity.svg'});
+      a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+    });
+    const publish=button('공개 링크 만들기','',e=>busy(e.currentTarget,async()=>{
+      if(!confirm('날짜별 활동량을 링크를 아는 누구에게나 공개할까요? 기존 링크는 교체됩니다.')) return;
+      state=await api('grass-share',{action:'on',mode:+mode.value,theme:+theme.value}); show();
+    }));
+    function show(){
+      publish.textContent=state.path?'현재 설정으로 링크 교체':'공개 링크 만들기';
+      if(!state.path)return share.replaceChildren(empty('비공개 상태입니다.'));
+      const md='![Threads activity]('+location.origin+state.path+')';
+      share.replaceChildren(h('strong',{},'공개 중 · '+mode.options[state.mode].text+' / '+theme.options[state.theme].text),
+        h('code',{class:'pre'},md),h('div',{class:'j-actions'},copy(md),button('공개 중지','ghost',e=>busy(e.currentTarget,async()=>{
+          state=await api('grass-share',{action:'off'});show();
+        }))));
+    }
+    async function draw(){
+      const ticket=++seq;
+      save.disabled=publish.disabled=true;
+      try{
+        const data=await api('grass?mode='+mode.value+'&theme='+theme.value);
+        if(ticket!==seq)return;
+        svg=data.svg;
+        const node=new DOMParser().parseFromString(svg,'image/svg+xml').documentElement;
+        image.replaceChildren(document.importNode(node,true),empty(ago(data.at)+' 기준 · 한국 날짜'));
+        save.disabled=publish.disabled=false;
+      }catch(e){if(ticket===seq)image.replaceChildren(empty(e.message));}
+    }
+    box.replaceChildren(panel('내 활동 미리보기','최근 52주와 이번 주',h('div',{class:'row'},mode,theme),image,
+      empty('빈칸은 수집한 기록이 없는 날이에요. 숨기거나 삭제한 것으로 확인된 기록은 제외해요.'),save),
+      panel('GitHub README에 붙이기','선택 사항',empty('링크를 만들면 선택한 날짜별 활동량이 공개돼요. 글 내용과 계정명은 포함되지 않아요. 아래 한 줄을 README에 붙이면 요청 시 최대 한 시간 간격으로 갱신돼요. 공개 중지 후에도 GitHub 캐시에 이전 이미지가 남을 수 있어요.'),
+        share,h('div',{},publish)));
+    show();draw();
+  }
+  init().catch(e=>box.replaceChildren(empty(e.message)));
+  return page('활동 잔디','공개 범위와 색상을 선택하세요.',null,box);
+}
 
 const VIEWS = {
+  report:reportView, grass:grassView,
   today() {
     const o = S.overview, live = S.experiments.find(e => e.status === '진행' && e.arms.A.assigned + e.arms.B.assigned), near = S.issues.filter(t => t.hot).slice(0, 3);
     return page(new Date(o.today + 'T00:00:00Z').toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long', timeZone: 'UTC' }),
       [S.sync?.at && `${ago(S.sync.at)}에 받은 숫자`, o.events[0] && `${md(o.events[0][0])} ${o.events[0][1]}`].filter(Boolean).join(' · '),
       S.web && S.token && button('새로 받기', 'secondary', e => send('sync', {}, '새 숫자를 받았습니다.', e.currentTarget)),
-      alerts(), dailyPanel(), welcome(), goal(o), nudges(), S.posts.length > 0 && todo(), recent(),
+      alerts(), S.web && !S.token && connection(true),
+      S.web && S.token && panel('계정 분석',S.sync?.at?ago(S.sync.at)+' 수집':'첫 수집 대기',
+        empty('글 '+n(S.posts.length)+'편 · 내가 쓴 댓글 '+n(S.written)+'개'+(S.backfill?' · 이전 댓글 수집 중':'')+(S.conversationPending?' · 대화 수집 중':'')),
+        h('div',{class:'j-actions'},h('a',{class:'j-btn j-btn--sm',href:'#report'},'종합 분석'),h('a',{href:'#grass'},'활동 잔디'),h('a',{href:'#mine'},'수집 상태'))),
+      dailyPanel(), welcome(), goal(o), nudges(), S.posts.length > 0 && todo(), recent(),
       near.length > 0 && panel('지금 뜨는 이슈', '구글 트렌드', h('ul', { class: 'list' }, near.map(issue)), h('p', {}, h('a', { href: '#issues' }, `모두 보기 ${S.issues.length}개`))),
       S.web && panel('글감 메모', '한 줄이면 충분합니다', jot()), verdict(),
       live && panel('진행 중인 실험', null, h('p', {}, `${live.name}: ${live.arm_a}과 ${live.arm_b} 비교`), h('p', { class: 'muted' }, live.verdict)));
@@ -758,7 +851,7 @@ const VIEWS = {
     busy(null, async () => box.replaceChildren(...accountPanels(await api('account'), box)));
     return page('설정', null, null, connection(), planPanel(), box, updates());
   },
-  more: () => page('더보기', null, S.web && h('a', { href:'/explore' }, '공개 글쓰기 홈 ↗'), h('section', { class: 'j-panel' }, h('ul', { class: 'list' }, Object.entries(MORE).map(([k, t]) => h('li', {}, h('a', { class: 'go', href: '#' + k }, h('strong', {}, TABS[k]), h('span', { class: 'muted' }, t))))))),
+  more: () => page('더보기', null, S.web && h('a', { href:'/explore' }, '공개 글쓰기 홈 ↗'), h('section', { class: 'j-panel' }, h('ul', { class: 'list' }, entriesForApp(MORE).map(([k, t]) => h('li', {}, h('a', { class: 'go', href: '#' + k }, h('strong', {}, TABS[k]), h('span', { class: 'muted' }, t))))))),
 };
 
 /* ---------- 설정 ---------- */
@@ -766,11 +859,19 @@ const VIEWS = {
 const updates = () => { const [now, ...old] = U.NOTES, note = v => v.parts.map(([name, list]) => [h('h3', { class: 'sub' }, name), h('ul', { class: 'how' }, list.map(t => h('li', {}, t)))]);
   return panel(`버전 ${now.version}`, md(now.date), h('p', {}, h('strong', {}, now.title)), fold('update' + now.version, '달라진 점 보기', note(now)), old.map(v => fold('update' + v.version, `${v.version} ${v.title}`, note(v)))); };
 
-function connection() {
-  const { token, sync } = S, paste = form('연결', (d, b) => send('token', d, '연결했습니다. 숫자를 받아 왔습니다.', b),
+function connection(quick=false) {
+  const { token, sync } = S, paste = form('연결', (d, b) => busy(b,async()=>{
+    const token=d.token.trim();
+    if(!/^[\w.|-]{20,1000}$/.test(token))throw Error('토큰 형식을 확인하세요.');
+    b.form.reset();
+    await call('token',{token});
+    render();
+    toast(S.sync?.problem?'계정 연결 후 수집 문제가 생겼습니다. 설정에서 확인하세요.':'계정을 연결했습니다.');
+  }),
     field('액세스 토큰', 'token', { type: 'password', autocomplete: 'off', required: true, hint: '내 Meta 앱에서 만든 토큰입니다. 암호화해 보관하고, 이 화면에 다시 보여 주지 않습니다.' }));
   const go = text => S.link && [h('div', { class: 'j-actions' }, h('a', { class: 'j-btn', href: '/connect' }, text)), h('p', { class: 'muted' }, '쓰레드 로그인 창이 열립니다. 이 사이트를 운영하는 사람이 내 계정을 앱의 테스터로 초대하고, 내가 쓰레드 앱에서 수락한 뒤에 됩니다.')];
-  if (!token) return panel('쓰레드 연결', '아직 연결 전', h('p', {}, '10분마다 내 글, 댓글, 팔로워 숫자를 받아 옵니다. 글을 올리거나 답글을 다는 기능은 쓰지 않습니다.'), go('쓰레드 연결하기'), S.link ? fold('token', '토큰으로 연결하기', paste) : paste,
+  if (!token) return panel('쓰레드 연결', '아직 연결 전', h('p', {}, '10분마다 내 글, 댓글, 팔로워 숫자를 받아 옵니다. 글을 올리거나 답글을 다는 기능은 쓰지 않습니다.'), quick && empty('Meta 앱의 내 Threads 액세스 토큰을 입력하세요. 프로필·인사이트·댓글 권한을 확인한 뒤 자동으로 수집합니다. 목표 설정은 나중에 해도 돼요.'),
+    quick ? [paste,go('쓰레드 로그인으로 연결')] : [go('쓰레드 연결하기'), S.link ? fold('token', '토큰으로 연결하기', paste) : paste],
     !S.owner && h('p', { class: 'muted' }, '받아 온 기록은 사람마다 따로 보관해 다른 친구는 볼 수 없습니다. 다만 이 사이트를 운영하는 사람은 저장소를 다룰 수 있습니다. 그 점이 걸리면 직접 설치해 쓰는 편이 낫습니다.'));
   return panel('쓰레드 연결', '@' + S.me, sync?.problem?.blocked ? blocked() : sync?.problem ? callout(sync.problem.expired ? 'danger' : 'warn', sync.problem.expired ? '연결이 더는 통하지 않습니다' : '마지막 수집에 실패했습니다', sync.problem.message) : null,
     h('p', {}, sync?.at ? `10분마다 숫자를 받습니다. 마지막은 ${ago(sync.at)}입니다.` : '곧 첫 숫자를 받습니다.'),
@@ -903,14 +1004,14 @@ function finish(e) {
 /* ---------- 시작 ---------- */
 
 function render() {
-  const hash = location.hash.slice(1), tab = Object.hasOwn(VIEWS, hash) ? hash : 'today', low = Object.hasOwn(MORE, tab) ? 'more' : tab;
+  const hash = location.hash.slice(1), tab = Object.hasOwn(VIEWS, hash) && (S.web || !['report','grass'].includes(hash)) ? hash : 'today', low = Object.hasOwn(MORE, tab) ? 'more' : tab;
   const open = new Set([...document.querySelectorAll('#main details[open][data-key]')].map(d => d.dataset.key));
   untip();
   document.title = `${TABS[tab] || '더보기'} · 쓰레드 1만`;
   $('#explore-link').hidden = !S.web;
   $('#dev-link').hidden = !S.web;
   $('#who').textContent = S.demo ? '가상 데이터' : S.me ? '@' + S.me : '';
-  $('#nav').replaceChildren(...Object.entries(TABS).map(([k, v]) => h('li', {}, h('a', { href: '#' + k, 'aria-current': k === tab && 'page' }, v))));
+  $('#nav').replaceChildren(...entriesForApp(TABS).map(([k, v]) => h('li', {}, h('a', { href: '#' + k, 'aria-current': k === tab && 'page' }, v))));
   const asks = waiting().length;
   $('#tabs').replaceChildren(...Object.entries(ICONS).map(([k, path]) => h('a', { href: '#' + k, 'aria-current': k === low && 'page' }, s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: path })), TABS[k] || '더보기',
     k === 'replies' && asks > 0 && h('b', { 'aria-label': `답할 댓글 ${asks}개` }, asks))));

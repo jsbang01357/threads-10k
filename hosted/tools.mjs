@@ -25,7 +25,13 @@ const brief = p => ({ id: p.id, 올린시각: time(p.ts), 글: cut(p.text, 500),
   댓글수: p.now.replies, 댓글률: p.rates.대화, 공유율: p.rates.확산, 평소대비: p.boost, 유형: p.kind, 소재: p.topic, 주소: p.permalink });
 const comment = r => ({ 누가: r.username, 언제: time(r.ts), 댓글: cut(r.text, 400), 내글: r.post_id, 주소: r.permalink });
 
+import { report } from './report.mjs';
 const TOOLS = {
+  get_growth_report: {
+    title:'계정 종합 분석', about:'오늘을 뺀 최근 기간과 직전 기간의 실측 조회수, 콘텐츠 유형, 독자 재방문을 비교합니다. 표본 수와 누락을 확인하세요.',
+    input:{days:{type:'integer',enum:[7,28,90],default:28}}, lean:true,
+    run:({db,now},a)=>report(db,now,a.days)
+  },
   get_status: {
     title: '지금 상태 보기', about: '팔로워와 목표, 도달 계산, 이번 주와 지난주 비교, 지금 가장 도움이 되는 일. 다른 도구보다 먼저 부르면 좋다.',
     run: async ({ S, db }) => {

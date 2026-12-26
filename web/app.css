@@ -1,6 +1,13 @@
 :root{--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s0:#8a96a8}
 @media(prefers-color-scheme:dark){:root{--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s0:#8493ad}}
 main{outline:0}
+#explore-link:not([hidden]),#dev-link:not([hidden]){display:block;margin:.35rem 0}
+.j-sidebar{overflow-y:auto}
+.grass-preview{overflow:auto;margin:1rem 0}
+.grass-preview svg{display:block;width:100%;min-width:670px;height:auto}
+.signal{margin-top:1rem}
+.signal .track{height:8px;background:var(--jds-line);border-radius:6px;margin-top:.45rem;overflow:hidden}
+.signal .track i{display:block;height:100%;background:var(--s1);border-radius:6px}
 h1{font-size:var(--jds-text-2xl)}
 h2{font-size:1.05rem}
 .head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:.75rem;margin-bottom:1.25rem}

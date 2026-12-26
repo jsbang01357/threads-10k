@@ -1,5 +1,5 @@
 /** 로그인한 사람에게 화면과 자기 기록만 준다. 사람마다 따로 보관하는 일은 home.mjs가 맡는다. */
-import { Bad, OWNER, accept, account, change, confirm, dropKey, erase, everyone, invite, login, logout, makeKey, peek, session } from './auth.mjs';
+import { Bad, OWNER, known, accept, account, change, confirm, dropKey, erase, everyone, invite, login, logout, makeKey, peek, session } from './auth.mjs';
 import { ask as allow, exchange, guidebook, register } from './allow.mjs';
 import { ApiError } from './collect.mjs';
 import { ask } from './home.mjs';
@@ -75,6 +75,8 @@ async function api(req, env, url, now) {
   if (!post) {
     if (name === 'data') return json(await home('data', { trends: await recent(env.DB, now), owner: me.person === OWNER, link: ready(env) }));
     if (name === 'replies') return json(await home('replies', { part: Number(url.searchParams.get('part')) | 0 }));
+    if (name === 'report') return json(await home('report',{days:Number(url.searchParams.get('days')??28)}));
+    if (name === 'grass') return json(await home('activity',{preview:true,mode:Number(url.searchParams.get('mode')),theme:Number(url.searchParams.get('theme'))}));
     if (name === 'export') return json(await home('export'), 200, { 'Content-Disposition': 'attachment; filename="threads-10k.json"' });
     if (name === 'account') return mine();
     if (name === 'alert') return json(await home('alerted'));
@@ -104,6 +106,10 @@ async function api(req, env, url, now) {
       await confirm(req, env, me, d.current);
       await leave(me.person);
       return json({}, 200, { 'Set-Cookie': await logout(env, me) });
+    case 'grass-share': {
+      const opt=JSON.parse(await home('sharing',{action:d.action,mode:d.mode,theme:d.theme}));
+      return json(opt.key ? {mode:opt.mode,theme:opt.theme,path:'/activity/'+me.person+'/'+opt.key+'.svg'} : {});
+    }
     case 'token': await home('connect', { token: d.token }); return json(reload);
     case 'token-delete': await home('disconnect'); return json(reload);
     case 'push': await subscribe(env, me, d, url.origin, now); await home('greet'); return json({ sent: await notify(env, me.person, now) });
@@ -144,6 +150,12 @@ export default {
     const url = new URL(req.url), now = Math.floor(Date.now() / 1000), at = url.pathname;
     if (url.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(url.hostname)) return Response.redirect(url.href.replace(/^http:/, 'https:'), 301);
     try {
+      if (at.startsWith('/activity/')) {
+        const match=/^\/activity\/([1-9]\d{0,11})\/([a-f0-9-]{36})\.svg$/.exec(at);
+        if (req.method!=='GET' || !match || !await known(env,Number(match[1]))) throw new Bad('찾을 수 없습니다.',404);
+        const {svg}=JSON.parse(await ask(env,Number(match[1]),'activity',{key:match[2]},now));
+        return new Response(svg,{headers:{...HEADERS,'Content-Type':'image/svg+xml','Cache-Control':'public, max-age=300','Content-Security-Policy':"default-src 'none'; sandbox"}});
+      }
       return await (at === '/mcp' ? mcp : at.startsWith('/api/') ? api : at.startsWith('/oauth/') ? oauth : at === '/connect' || at.startsWith('/connect/') ? link : page)(req, env, url, now);
     } catch (e) {
       if (e instanceof Bad) return json({ error: e.message }, e.status);

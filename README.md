@@ -40,7 +40,15 @@ npm run ideas
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jsbang01357/threads-10k)
 
-지금 버전은 3.0입니다. 달라진 점은 [업데이트 노트](UPDATES.md)에 있습니다.
+앱은 3.3, npm SDK는 3.0.0입니다. 달라진 점은 [업데이트 노트](UPDATES.md)에 있습니다.
+
+## 3.3 · GitHub 활동 잔디와 종합 분석
+
+![합성 데이터로 만든 잔디](docs/grass.png)
+
+1. 로그인 후 **오늘**에서 내 Threads 토큰을 한 번 입력하세요. 권한 검사 후 글과 댓글을 수집합니다. 목표 설정은 선택입니다.
+2. **활동 잔디**에서 글, 내가 쓴 댓글, 전체 중 하나를 골라 SVG를 저장하세요. 자동 갱신을 원하면 공개 링크를 만들어 복사한 한 줄을 GitHub README에 붙입니다. 날짜별 활동량이 공개됩니다. 요청 시 한 시간 단위로 다시 계산합니다. 링크 교체와 공개 중지 후에도 외부 캐시는 남을 수 있습니다.
+3. **종합 분석**에서 7일·28일·90일의 조회수와 독자를 직전 같은 기간과 비교하세요. AI에게 집계만 복사하거나 MCP로 `get_growth_report`를 요청하세요. 앱이 직접 AI에게 보내지 않습니다.
 
 ## 이런 때 씁니다
 
@@ -120,7 +128,7 @@ npx wrangler secret put PASSWORD
 
 그다음 둘 중 하나로 연결합니다.
 
-- 토큰 붙여 넣기: 앱의 Threads 설정에서 내 계정의 토큰을 만들어 `설정 → 쓰레드 연결`에 넣습니다. 혼자 쓸 때 가장 빠릅니다
+- 토큰 붙여 넣기: 앱의 Threads 설정에서 내 계정의 토큰을 만들어 `오늘` 또는 `설정 → 쓰레드 연결`에 넣습니다. 혼자 쓸 때 가장 빠릅니다
 - 연결 단추 쓰기: 앱의 Threads 설정에 있는 앱 아이디와 시크릿을 아래 명령으로 넣고, OAuth 리디렉션 주소에 `https://내주소/connect/done`을 등록합니다. 친구와 함께 쓸 때 편합니다
 
 ```bash
@@ -221,10 +229,11 @@ codex mcp login threads_10k
 
 ## AI가 쓰는 도구
 
-도구는 16개이고, 기록을 바꾸는 것은 `save_idea` 하나입니다. 넣을 수 있는 조건은 [도구 안내](docs/tools.md)에 있습니다.
+도구는 17개이고, 기록을 바꾸는 것은 `save_idea` 하나입니다. 넣을 수 있는 조건은 [도구 안내](docs/tools.md)에 있습니다.
 
 | 도구 | 하는 일 |
 |---|---|
+| `get_growth_report` | 게시 후 경과 시간별 실측 조회수, 콘텐츠와 독자 비교 |
 | `get_status` | 팔로워와 목표, 이번 주와 지난주, 댓글 수집 상태 |
 | `list_posts` | 내 글 목록과 성적 |
 | `get_post` | 글 하나의 시간대별 조회수와 달린 댓글 |

@@ -44,7 +44,7 @@ ${RULES}` },
     text: () => `이번 주 쓰레드 성적을 함께 돌아봐 주세요.
 
 순서
-1. get_status로 이번 주와 지난주, 도달 계산을 봅니다.
+1. get_status로 이번 주와 지난주, 도달 계산을 봅니다. get_growth_report에 days 7을 넣어 오늘을 제외한 두 기간의 노출과 재방문을 대조하고 표본 수와 누락을 표시합니다.
 2. list_posts(days=7)와 compare_formats로 잘된 글과 안된 글을 견줍니다.
 3. get_reply_stats(date_from=7일 전)로 이번 주에 단 댓글의 수와 성적을, list_best_replies로 잘 퍼진 답글을 봅니다.
 
