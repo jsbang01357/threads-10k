@@ -39,7 +39,7 @@ const ext = (url, label, cls) => safe(url) ? h('a', { href: url, target: '_blank
 
 // A와 C는 계산 모듈, D는 받은 표, S는 화면에 쓸 값
 let A, C, G, Say, U, Cards, D = { replies: [] }, S, loaded = 0;
-let ideaTopic = '', ideaQuery = '';
+let ideaTopic = '', ideaQuery = '', ideaPick = false, ideaSelected = new Set();
 let postSort = 'ts', postCount = 20, memo = '', pace, written = { q: {} };
 const rebuild = () => { S = C.guide(A.build(D, clock())); };
 
@@ -85,8 +85,9 @@ async function call(path, body) {
   return { state: S };
 }
 
-function toast(msg) {
-  const t = h('div', { class: 'j-toast' }, msg);
+function toast(msg, id) {
+  if (id) document.getElementById(id)?.remove();
+  const t = h('div', { class: 'j-toast', id }, msg);
   $('#toasts').append(t);
   setTimeout(() => t.remove(), 5000);
 }
@@ -101,7 +102,7 @@ const send = (path, body, msg, btn) => busy(btn, async () => {
   if (msg) toast(msg);
 });
 /** 쓰던 글이나 열어 둔 창이 있으면 화면을 다시 그리지 않는다 */
-const writing = () => $('#dialog').open || [...document.querySelectorAll('#main input, #main textarea')].some(x => !['search', 'range'].includes(x.type) && x.value !== x.defaultValue && x.value !== memo);
+const writing = () => $('#dialog').open || ideaPick || [...document.querySelectorAll('#main input, #main textarea')].some(x => !['search', 'range', 'checkbox'].includes(x.type) && x.value !== x.defaultValue && x.value !== memo);
 /** 앱을 열거나 다시 돌아오면 새 숫자를 받는다 */
 async function freshen() {
   try {
@@ -278,6 +279,32 @@ const share = (label, a, b, unit) => h('div', { class: 'share' }, h('p', { class
 const BLANK = /\[[^\]\n]*\]/g;
 const hourOf = i => { const k = A.slot(i); return Number.isFinite(k) ? k + '시' : null; };
 const label = i => [i.due && i.due !== S.overview.today && md(i.due), hourOf(i), i.title].filter(Boolean).join(' ');
+const starred = i => i.status === '대기' && !!S.ideaStars?.[i.id];
+const favorites = list => list.filter(starred).sort((a,b) => S.ideaStars[b.id] - S.ideaStars[a.id]);
+function star(i) {
+  if (!S.web || i.status !== '대기') return null;
+  const on = starred(i), title = on ? '찜 해제' : '찜하기';
+  return button(on ? '★' : '☆', '', e => {
+    const btn = e.currentTarget;
+    busy(btn, async () => {
+      const result = await api('idea-star', { id: i.id, starred: !on });
+      // 다른 글의 별을 빠르게 눌러도 먼저 받은 응답으로 덮어쓰지 않는다.
+      D.ideaStars ??= {};
+      if (on) delete D.ideaStars[i.id];
+      else D.ideaStars[i.id] = result.ideaStars[i.id];
+      S.ideaStars = D.ideaStars;
+      const focused = document.activeElement === btn;
+      const query = $('#idea-query')?.value;
+      render();
+      if (query != null && $('#idea-query')) $('#idea-query').value = query;
+      if (focused) $('#main [data-star="' + i.id + '"]')?.focus({ preventScroll: true });
+      toast(on ? '찜을 해제했어요.' : '찜한 글감 맨 위에 담았어요.', 'star-toast');
+    });
+  }, { class: 'idea-star', 'data-star': i.id, title, 'aria-label': title + ' · ' + i.title, 'aria-pressed': String(on) });
+}
+function ideaFold(key, i, title) {
+  return h('div', {class:'idea-row'}, star(i), fold(key + i.id, title, draft(i)));
+}
 const memoOf = i => (i.reason || '').replace(/^\d+시( · |$)/, '');
 /** 쓰레드 글쓰기 창을 글이 채워진 채로 연다. 올리는 단추는 직접 누른다. */
 const compose = i => {
@@ -294,8 +321,25 @@ function origin(i) {
     ids.length > 0 && S.web && button(`원본 댓글 ${ids.length}개`, 'ghost', e => busy(e.currentTarget, async () => { const { 댓글: list } = await api('mine', { ids }); dialog('글감이 된 댓글', h('ul', { class: 'list' }, list.map(r => reply(r, true)))); })));
 }
 
+async function removeIdea(i, btn) {
+  const note = i.post_id ? '쓰레드에 올린 글은 그대로 남고 글감 기록만 지워집니다.' : '되돌릴 수 없습니다.';
+  if (!confirm(`"${line(i.title, 40)}" 글감을 지울까요? ${note}`)) return false;
+  const ok = await send('idea-delete', { id: i.id }, '글감을 지웠습니다.', btn);
+  if (ok) ideaSelected.delete(i.id);
+  return ok;
+}
+async function removeIdeas(ids, label, btn) {
+  if (!ids.length || !confirm(`${label} ${ids.length}개를 지울까요? 되돌릴 수 없습니다.`)) return false;
+  const ok = await send('idea-delete', { ids }, `글감 ${ids.length}개를 지웠습니다.`, btn);
+  if (ok) {
+    for (const id of ids) ideaSelected.delete(id);
+    if (!S.ideas.length) ideaPick = false;
+  }
+  return ok;
+}
+
 function draft(i) {
-  const blanks = i.body.match(BLANK), future = i.due > S.overview.today;
+  const blanks = i.body.match(BLANK), future = !S.ideasManual && i.due > S.overview.today;
   return [memoOf(i) && h('p', { class: 'muted' }, memoOf(i)), origin(i),
     i.body ? h('p', { class: 'pre draft' }, i.body) : empty('본문이 비어 있습니다. 고치기에서 적어 주세요.'),
     blanks && callout('warn', '대괄호 안을 확인하고 올려 주세요', blanks.join(' ')),
@@ -303,7 +347,8 @@ function draft(i) {
     h('div', { class: 'j-actions' },
       i.body && ext(compose(i), future ? '쓰레드에서 예약하기' : '쓰레드에서 올리기', 'j-btn j-btn--sm'), i.body && copy(i.body), i.body && button('이미지 카드', 'secondary', () => dialog('공유 미리보기', cardTools(k => Cards.draftCard(i.body, k), i.body))),
       button(future ? '예약했음' : '올렸음', 'secondary', e => send('idea', { ...i, status: '사용함', due: future ? i.due : S.overview.today }, future ? '예약한 글로 옮겼습니다.' : '올린 글로 옮겼습니다.', e.currentTarget)),
-      button('고치기', 'ghost', () => editIdea(i)))];
+      button('고치기', 'ghost', () => editIdea(i)),
+      S.web && button('지우기', 'ghost', e => removeIdea(i, e.currentTarget)))];
 }
 const KIND = { danger: ['고칠 것', 'danger'], warn: ['볼 것', 'warn'], info: ['참고', null], ok: ['좋음', 'ok'] };
 /** 초안을 내 옛 글과 견준 결과. 같은 글감에서 나온 글과는 견주지 않는다. */
@@ -319,10 +364,12 @@ const checkup = i => {
 function editIdea(i) {
   const out = h('div', { 'aria-live': 'polite' }), look = () => { const text = d.querySelector('[name=body]').value; out.replaceChildren(h('p', { class: 'muted' }, `${[...text.trim()].length} / ${C.LIMIT}자`), text.trim() ? checked(text, i.post_id) : ''); };
   let wait;
-  const d = dialog(i.id ? '글감 고치기' : '글감 쓰기', form('저장', async (v, b) => await send('idea', { id: i.id, ...v }, '저장했습니다.', b) && d.close(),
+  const f = form('저장', async (v, b) => await send('idea', { id: i.id, ...v }, '저장했습니다.', b) && d.close(),
     field('제목', 'title', { value: i.title, required: true }), field('본문', 'body', { area: true, value: i.body, rows: 9, oninput: () => { clearTimeout(wait); wait = setTimeout(look, 400); } }), out,
-    h('div', { class: 'j-form__row' }, field('올릴 날', 'due', { type: 'date', value: i.due || '' }), field('시각', 'hour', { type: 'number', min: 0, max: 23, value: hourOf(i) ? A.slot(i) : '', placeholder: '16' })),
-    h('div', { class: 'j-form__row' }, field('주제', 'topic', { options: i.topic && !S.topics.includes(i.topic) ? [...S.topics, i.topic] : S.topics, value: i.topic }), field('상태', 'status', { options: ['대기', '사용함', '보류'], value: i.status || '대기' }))));
+    !S.ideasManual && h('div', { class: 'j-form__row' }, field('올릴 날', 'due', { type: 'date', value: i.due || '' }), field('시각', 'hour', { type: 'number', min: 0, max: 23, value: hourOf(i) ? A.slot(i) : '', placeholder: '16' })),
+    h('div', { class: 'j-form__row' }, field('주제', 'topic', { options: i.topic && !S.topics.includes(i.topic) ? [...S.topics, i.topic] : S.topics, value: i.topic }), field('상태', 'status', { options: ['대기', '사용함', '보류'], value: i.status || '대기' })));
+  if (S.web && i.id) f.querySelector('.j-actions').append(button('이 글감 지우기', 'danger', async e => { if (await removeIdea(i, e.currentTarget)) d.close(); }, { style: 'margin-left:auto' }));
+  const d = dialog(i.id ? '글감 고치기' : '글감 쓰기', f);
   look();
 }
 /** 떠오른 한 줄을 바로 담는 칸. 첫 줄이 제목이 된다. */
@@ -538,7 +585,7 @@ function spreading() {
   const p = f.post, first = line(p.text.split('\n')[0], 40);
   return panel('지금 퍼지는 글', `평소의 ${p.boost}배`, h('button', { class: 'link clip', onclick: () => detail(p) }, line(p.text, 90)), h('p', { class: 'muted' }, `조회 ${n(p.now.views)} · ${ago(p.ts)}`),
     h('h3', { class: 'sub' }, f.waiting ? `먼저 답할 댓글 ${f.waiting}개` : '댓글에 모두 답했습니다'), f.asks.length > 0 && h('ul', { class: 'list' }, f.asks.map(ask)),
-    h('h3', { class: 'sub' }, '이어 올리기'), f.ideas.map(i => fold('follow' + i.id, label(i), draft(i))), !f.ideas.length && empty('소재가 이어지는 초안이 없습니다. 댓글에 답한 이야기를 한 편으로 적어 보세요.'),
+    h('h3', { class: 'sub' }, '이어 올리기'), f.ideas.map(i => ideaFold('follow', i, label(i))), !f.ideas.length && empty('소재가 이어지는 초안이 없습니다. 댓글에 답한 이야기를 한 편으로 적어 보세요.'),
     S.web && h('div', { class: 'j-actions' }, button('뒷이야기 글감으로', 'secondary', e => send('idea', { title: line('뒷이야기: ' + first, 40), body: '', topic: p.topic, source: '후속', reason: [`평소의 ${p.boost}배로 퍼진 글의 후속`, ...f.asks.filter(C.asking).map(r => '질문: ' + line(r.text, 60))].join(' · ') }, '글감에 담았습니다.', e.currentTarget))));
 }
 let turn = 0;
@@ -563,8 +610,10 @@ function todo() {
   const first = soon || (list.length ? null : now || due[0]), shown = first || list[turn % (list.length || 1)]?.idea, rest = due.filter(i => i !== shown), plan = G.replyPlan(S);
   const asks = waiting(), r = S.replied, went = r.today, each1 = went && Math.round(r.today_views / went);
   const step = (ok, title, ...kids) => h('li', { class: ok ? 'done' : null }, h('h3', {}, title), kids);
-  const each = i => fold('today' + i.id, label(i), draft(i));
+  const each = i => ideaFold('today', i, label(i)), picks = favorites(S.ideas);
   return panel('오늘 할 일', null, h('ol', { class: 'steps' },
+    S.ideasManual ? step(false, `찜한 글감 ${picks.length}개`, picks.slice(0, 3).map(each),
+      h('a', {href:'#ideas'}, picks.length ? '글감 전체 보기' : '글감에서 별을 눌러 골라두기')) :
     step(!due.length && done, due.length ? `올릴 글 ${due.length}개` + (done ? ` · ${done}개는 올림` : '') : done ? `오늘 글 ${done}개를 올렸습니다` : '오늘 올릴 글이 없습니다',
       first ? [h('p', {}, h('strong', {}, label(first))), draft(first)] : list.length ? choice(list) : next && h('p', { class: 'muted' }, `다음 글 ${label(next)}`),
       rest.map(each), late.length > 0 && fold('late', `밀린 글 ${late.length}개`, late.map(each))),
@@ -802,14 +851,30 @@ const VIEWS = {
           h('p', { class: 'muted' }, '막대는 평균 조회수, 뒤의 값은 300회를 넘긴 비율입니다. 괄호 안은 답글 수이고 30개가 안 되면 흐리게 그립니다. 어떤 글에 달았는지도 함께 영향을 줍니다.')]));
   },
   ideas() {
+    const alive = new Set(S.ideas.map(i => i.id));
+    for (const id of [...ideaSelected]) if (!alive.has(id)) ideaSelected.delete(id);
+    if (!S.ideas.length) ideaPick = false;
     const { options, current, list, total } = A.filterIdeas(S.ideas, S.topics, ideaTopic, ideaQuery);
     ideaTopic = current;
     const topic = S.topics.includes(current) ? current : null;
     const filtered = current !== '' || !!ideaQuery;
-    const wait = list.filter(i => i.status === '대기'), dated = wait.filter(i => i.due), loose = wait.filter(i => !i.due), held = list.filter(i => i.status === '보류');
+    const wait = list.filter(i => i.status === '대기'), picks = favorites(wait), other = wait.filter(i => !starred(i));
+    const dated = other.filter(i => i.due), loose = S.ideasManual ? other : other.filter(i => !i.due), held = list.filter(i => i.status === '보류');
     const used = list.filter(i => i.status === '사용함').sort((a, b) => (b.due || '').localeCompare(a.due || '')), byId = new Map(S.posts.map(p => [p.id, p]));
-    const item = i => h('li', {}, fold('idea' + i.id, [badge(i.topic || '미분류'), ' ', label(i), ' ', i.body.match(BLANK) ? badge('빈칸 확인', 'warn') : !i.body && badge('제목만')], draft(i)));
-    const old = i => { const p = byId.get(i.post_id); return h('li', {}, h('div', { class: 'row between' }, h('span', {}, badge(i.topic || '미분류'), ' ', p ? h('button', { class: 'link', onclick: () => detail(p) }, label(i)) : label(i)), h('span', { class: 'muted' }, p ? `조회 ${n(p.now.views)}` + (p.fans > 0 ? ` · 팔로워 약 ${n(Math.round(p.fans))}` : '') : i.due > S.overview.today ? '예약' : i.views != null ? `조회 ${n(i.views)}` : '')), !p && button('되돌리기', 'ghost', e => send('idea', { ...i, status: '대기' }, '대기로 되돌렸습니다.', e.currentTarget))); };
+    const pickWrap = (i, content, plain = false) => S.web && ideaPick
+      ? h('div', { class: 'idea-pick-row' },
+        h('input', { type: 'checkbox', class: 'idea-check' + (plain ? ' idea-check--plain' : ''), checked: ideaSelected.has(i.id), 'aria-label': `${i.title} 선택`,
+          onchange: e => { if (e.target.checked) ideaSelected.add(i.id); else ideaSelected.delete(i.id); render(); } }),
+        h('div', { style: 'min-width:0' }, content))
+      : content;
+    const item = i => h('li', {}, pickWrap(i, ideaFold('idea', i, [badge(i.topic || '미분류'), ' ', label(i), ' ', i.body.match(BLANK) ? badge('빈칸 확인', 'warn') : !i.body && badge('제목만')])));
+    const old = i => {
+      const p = byId.get(i.post_id);
+      return h('li', {}, pickWrap(i, [
+        h('div', { class: 'row between' }, h('span', {}, badge(i.topic || '미분류'), ' ', p ? h('button', { class: 'link', onclick: () => detail(p) }, label(i)) : label(i)), h('span', { class: 'muted' }, p ? `조회 ${n(p.now.views)}` + (p.fans > 0 ? ` · 팔로워 약 ${n(Math.round(p.fans))}` : '') : i.due > S.overview.today ? '예약' : i.views != null ? `조회 ${n(i.views)}` : '')),
+        (!p || S.web) && h('div', { class: 'j-actions' }, !p && button('되돌리기', 'ghost', e => send('idea', { ...i, status: '대기' }, '대기로 되돌렸습니다.', e.currentTarget)), S.web && button('지우기', 'ghost', e => removeIdea(i, e.currentTarget)))
+      ], true));
+    };
     const show = id => { render(); $(id).focus({ preventScroll: true }); };
     const filters = h('form', { class: 'idea-filters', role: 'search', onsubmit: e => {
       e.preventDefault();
@@ -825,16 +890,34 @@ const VIEWS = {
         onsearch: e => { if (ideaQuery && !e.target.value) { ideaQuery = ''; show('#idea-query'); } } })),
       h('button', { class: 'j-btn j-btn--secondary' }, '찾기'),
       filtered && button('초기화', 'ghost', () => { ideaTopic = ideaQuery = ''; show('#idea-topic'); }));
-    return page('글감', `대기 ${total}개` + (S.agenda.until ? ` · ${md(S.agenda.until)}까지 올릴 수 있습니다` : ''), S.web && button('새 글 쓰기', '', () => editIdea({ title: '', body: '', topic })),
+    const allShownSelected = list.length > 0 && list.every(i => ideaSelected.has(i.id));
+    return page('글감', `대기 ${total}개` + (S.agenda.until ? ` · ${md(S.agenda.until)}까지 올릴 수 있습니다` : ''),
+      S.web && h('div', { class: 'j-actions' },
+        S.ideas.length > 0 && button(ideaPick ? '선택 끝내기' : '선택 정리', 'secondary', () => { ideaPick = !ideaPick; if (!ideaPick) ideaSelected.clear(); render(); }),
+        button('새 글 쓰기', '', () => editIdea({ title: '', body: '', topic }))),
       panel('글감 찾기', filtered ? `대기 ${wait.length}개 · 전체 ${list.length}개` : '주제 옆 숫자는 대기 중인 글감 수입니다', filters,
         !list.length && empty('조건에 맞는 글감이 없습니다.')),
+      S.web && ideaPick && panel(null, null, h('div', { class: 'idea-bar' },
+        h('strong', {}, `선택 ${ideaSelected.size}개`),
+        h('div', { class: 'j-actions' },
+          list.length > 0 && button(allShownSelected ? '선택 해제' : '보이는 글감 모두 선택', 'secondary', () => {
+            if (allShownSelected) for (const i of list) ideaSelected.delete(i.id);
+            else for (const i of list) ideaSelected.add(i.id);
+            render();
+          }),
+          button(`선택한 ${ideaSelected.size}개 지우기`, 'danger', e => removeIdeas([...ideaSelected], '선택한 글감', e.currentTarget), { disabled: !ideaSelected.size }),
+          button('끝내기', 'ghost', () => { ideaPick = false; ideaSelected.clear(); render(); })))),
+      S.web && (picks.length || !filtered) && panel('찜한 글감', `${picks.length}개`,
+        picks.length ? h('ul', {class:'list tight'}, picks.map(item)) : empty('글감 옆의 별을 누르면 여기에 모입니다.')),
       S.web && fold('idea-jot', topic ? topic + '에 메모 추가' : '글감 메모 추가', jot(topic)),
-      (dated.length > 0 || !filtered) && panel('올릴 글', `${dated.length}개`, dated.length ? some('dated', dated, 14, item, 'list tight') : empty('날짜를 정한 글이 없습니다.')),
-      (loose.length > 0 || !filtered) && panel('날짜 없는 글감', `${loose.length}개`, loose.length ? some('loose', loose, 10, item, 'list tight') : empty('없습니다.')),
+      !S.ideasManual && (dated.length > 0 || !filtered) && panel('올릴 글', `${dated.length}개`, dated.length ? some('dated', dated, 14, item, 'list tight') : empty('날짜를 정한 글이 없습니다.')),
+      (loose.length > 0 || !filtered) && panel(S.ideasManual ? '대기 글감' : '날짜 없는 글감', `${loose.length}개`, loose.length ? h('ul', {class:'list tight'}, loose.map(item)) : empty('없습니다.')),
       !filtered && S.classics.length > 0 && panel('다시 써 볼 옛 글', '두 달이 지난 글 중 팔로워를 많이 데려온 글', h('ul', { class: 'list' }, S.classics.map(p => h('li', {}, h('button', { class: 'link clip', onclick: () => detail(p) }, line(p.text, 90)),
         h('div', { class: 'row' }, h('span', { class: 'muted' }, `${md(A.dayOf(p.ts))} · 조회 ${n(p.now.views)} · 팔로워 약 ${n(Math.round(p.fans))}`), keep(p.text.split('\n')[0], p.text, '옛 글', `${md(A.dayOf(p.ts))}에 조회 ${n(p.now.views)}회, 팔로워 약 ${n(Math.round(p.fans))}명. 그대로 올리지 말고 뒷이야기나 다른 장면으로`))))), h('p', { class: 'muted' }, '그때 못 본 사람이 더 많습니다. 같은 문장 대신 뒷이야기로 다시 쓰는 편이 좋습니다.')),
       used.length > 0 && panel('올린 글감', `${used.length}개`, some('used', used, 10, old, 'list tight')),
-      held.length > 0 && fold('held', `보류한 글감 ${held.length}개`, h('ul', { class: 'list tight' }, held.map(item))));
+      held.length > 0 && fold('held', `보류한 글감 ${held.length}개`,
+        S.web && h('div', { class: 'j-actions' }, button(`보류한 글감 ${held.length}개 모두 지우기`, 'danger', e => removeIdeas(held.map(i => i.id), '보류한 글감', e.currentTarget))),
+        h('ul', { class: 'list tight' }, held.map(item))));
   },
   posts() {
     const key = { ts: p => p.ts, views: p => p.now.views ?? -1, fans: p => p.fans ?? -1, per1k: p => p.per1k ?? -1, talk: p => p.rates.대화 ?? -1 }[postSort];
@@ -1049,7 +1132,7 @@ function render() {
   $('#main').replaceChildren(...VIEWS[tab]().flat().filter(Boolean));
   for (const d of document.querySelectorAll('#main details[data-key]')) d.open = open.has(d.dataset.key);
 }
-addEventListener('hashchange', () => { if (S) { render(); scrollTo(0, 0); } });
+addEventListener('hashchange', () => { if (location.hash.slice(1) !== 'ideas') { ideaPick = false; ideaSelected.clear(); } if (S) { render(); scrollTo(0, 0); } });
 document.addEventListener('visibilitychange', () => { if (S && !document.hidden) freshen(); });
 Promise.all([import('/analytics.mjs'), import('/coach.mjs'), import('/growth.mjs'), import('/updates.mjs'), import('/cards.mjs'), api('data')]).then(([a, c, g, u, cards, d]) => {
   G = g; Say = g.words(false);

@@ -432,14 +432,14 @@ export function filterIdeas(ideas, topics, selected, query) {
 /** 오늘 할 일. 지금 할 수 있는 첫 번째 일이 앞에 온다. */
 export function agenda(S, now) {
   const { today } = S.overview, hour = (now + KST) % DAY / HOUR, ago = i => dayNo(today) - dayNo(i.due);
-  const waiting = S.ideas.filter(i => i.status === '대기' && i.due);
+  const waiting = S.ideasManual ? [] : S.ideas.filter(i => i.status === '대기' && i.due);
   const due = waiting.filter(i => i.due === today), late = waiting.filter(i => i.due < today).reverse();
   const done = S.ideas.filter(i => i.status === '사용함' && i.due === today), live = S.posts.filter(p => dayOf(p.ts) === today);
   // 오늘 이미 올렸으면 밀린 글을 재촉하지 않는다
   if (!due.length && !done.length && !live.length && late.length) due.push(late.shift());
-  const reserved = done.filter(i => !i.post_id && slot(i) + 1 >= hour);
+  const reserved = S.ideasManual ? [] : done.filter(i => !i.post_id && slot(i) + 1 >= hour);
   // 막 올렸다고 적은 글은 다음 수집 때 쓰레드의 글과 이어진다
-  return { due, late, live, reserved, done: Math.max(live.length + reserved.length, done.length), next: waiting.find(i => i.due > today), ready: waiting.filter(i => i.due >= today && i.body).length,
+  return { due, late, live, reserved, done: Math.max(live.length + reserved.length, done.length), next: waiting.find(i => i.due > today), ready: S.ideasManual ? S.ideas.filter(i => i.status === '대기' && i.body).length : waiting.filter(i => i.due >= today && i.body).length,
     until: last(waiting, i => i.body)?.due ?? null, now: due.find(i => !(slot(i) - 1 > hour)) || null, ago };
 }
 

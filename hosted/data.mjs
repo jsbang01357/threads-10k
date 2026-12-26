@@ -47,7 +47,13 @@ async function pack(db, from, count = {}) {
 }
 const choose = (names, now) => Object.fromEntries(names.map(n => [n, pick(now)[n] || n]));
 
-export const changed = async (db, names, now) => `{${await pack(db, choose(names, now))}}`;
+export async function changed(db, names, now) {
+  const tables = names.filter(n => n !== 'idea_stars');
+  const packed = tables.length ? await pack(db, choose(tables, now)) : '"tables":{}';
+  if (!names.includes('idea_stars')) return `{${packed}}`;
+  const stars = JSON.stringify(JSON.parse(await db.prepare("SELECT value FROM settings WHERE key='idea_stars'").first('value') ?? '{}'));
+  return `{"ideaStars":${stars},${packed}}`;
+}
 export const older = async (db, part) => `{${await pack(db, { replies: `replies WHERE rowid>=${part * PART} AND rowid<${(part + 1) * PART}` })}}`;
 
 /** extra에는 모두가 함께 쓰는 자료(뜨는 이슈)를 넣어 부른다 */
@@ -60,6 +66,7 @@ export async function everything(db, now, extra) {
   const s = Object.fromEntries(results.map(r => [r.key, JSON.parse(r.value)]));
   const head = { ...extra, web: true, now, me: s.username ?? null, sync: s.last_sync ?? null, token: s.token ?? null, views_at: s.views_at ?? null, backfill: !!s.token && s.replies_back !== 'done',
     conversationPending: Object.entries(s).some(([key, v]) => key.startsWith('conversation:') && (v?.after || v?.retry)),
+    ideaStars: s.idea_stars ?? {}, ideasManual: s.ideas_manual === true,
     found_total: found, written, parts: parts || 0, config: planOf(s.plan), planned: !!s.plan };
   return JSON.stringify(head).slice(0, -1) + `,${tables}}`;
 }

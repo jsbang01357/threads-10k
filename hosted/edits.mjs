@@ -91,8 +91,21 @@ export async function act(db, name, d, now) {
     case 'insight':  // 앱의 글 통계에만 있는 숫자
       await run('UPDATE posts SET visits=?, follows=? WHERE id=?', number(d.visits), number(d.follows), required(d.id));
       return ['posts'];
+    case 'idea-star': {
+      const id = number(d.id);
+      if (!id || typeof d.starred !== 'boolean') throw new Bad('찜할 글감을 확인해 주세요.');
+      // 한 글의 별만 바꾼다. 다른 기기에서 고친 원고나 다른 글의 별은 보존한다.
+      const patch = JSON.stringify({ [id]: d.starred ? Date.now() : null });
+      const { meta } = await db.prepare(`INSERT INTO settings(key,value)
+        SELECT 'idea_stars',json_patch('{}',?) FROM ideas WHERE id=? AND status='대기'
+        ON CONFLICT(key) DO UPDATE SET value=json_patch(settings.value,?)`).bind(patch, id, patch).run();
+      if (!meta.changes) throw new Bad('대기 중인 글감이 아닙니다. 새로고침해 주세요.', 404);
+      return ['idea_stars'];
+    }
     case 'idea': {
-      const title = required(d.title, 200), body = text(d.body) || '', kind = await topic(), due = date(d.due), hour = number(d.hour);
+      const manual = await db.prepare("SELECT value FROM settings WHERE key='ideas_manual'").first('value') === 'true';
+      const title = required(d.title, 200), body = text(d.body) || '', kind = await topic();
+      const due = manual ? (d.id && d.status === '사용함' ? dayOf(now) : null) : date(d.due), hour = manual ? null : number(d.hour);
       if (hour > 23) throw new Bad('올릴 시각을 확인해 주세요.');
       if (!d.id) {
         const from = await origin(db, d.reply_ids), format = text(d.format, 40);
@@ -106,6 +119,23 @@ export async function act(db, name, d, now) {
       await run(`UPDATE ideas SET title=?, body=?, topic=?, due=?, status=?, reason=?, post_id=CASE ?5 WHEN '사용함' THEN post_id END WHERE id=?`,
         title, body, kind, due, status, 'hour' in d ? timed(reason, hour) : reason ?? null, id);
       return ['ideas'];
+    }
+    case 'idea-delete': {
+      const raw = 'ids' in d ? d.ids : [d.id];
+      if (!Array.isArray(raw) || !raw.length || raw.length > 500) throw new Bad('지울 글감을 확인해 주세요.');
+      const ids = [...new Set(raw.map(x => {
+        const n = number(x);
+        if (!(n >= 1)) throw new Bad('지울 글감을 확인해 주세요.');
+        return n;
+      }))];
+      const list = JSON.stringify(ids), patch = JSON.stringify(Object.fromEntries(ids.map(id => [id, null])));
+      const [removed] = await db.batch([
+        db.prepare('DELETE FROM ideas WHERE id IN (SELECT value FROM json_each(?))').bind(list),
+        db.prepare('DELETE FROM mined WHERE idea_id IN (SELECT value FROM json_each(?))').bind(list),
+        db.prepare("UPDATE settings SET value=json_patch(value,?) WHERE key='idea_stars'").bind(patch),
+      ]);
+      if (!removed.meta.changes) throw new Bad('지울 글감을 찾지 못했습니다. 새로고침해 주세요.', 404);
+      return ['ideas', 'mined', 'idea_stars'];
     }
     case 'skip':  // 답하지 않고 넘긴 댓글
       await run('UPDATE replies SET skip=? WHERE id=?', d.undo ? 0 : 1, required(d.id));

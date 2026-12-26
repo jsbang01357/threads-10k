@@ -124,7 +124,7 @@ export function nudges(S) {
   if (hot) out.push({ title: `평소의 ${hot.boost}배로 퍼지는 글이 있습니다`, note: '새 댓글에 먼저 답하고, 뒷이야기를 이어 써 보세요.', post: hot.id });
   const mine = S.issues.filter(t => t.near && t.hot);
   if (mine.length) out.push({ title: `내 이야기와 닿은 이슈: ${mine[0].q}`, note: mine[0].why === mine[0].q ? '지금 도는 글에 내 경험 한 줄을 보태 보세요.' : mine[0].why, to: 'issues' });
-  if (S.agenda.ready < 3) out.push({ title: `준비된 글이 ${S.agenda.ready}개입니다`, note: '사흘 치는 미리 써 두는 편이 편합니다.', to: 'ideas' });
+  if (!S.ideasManual && S.agenda.ready < 3) out.push({ title: `준비된 글이 ${S.agenda.ready}개입니다`, note: '사흘 치는 미리 써 두는 편이 편합니다.', to: 'ideas' });
   const base = S.step && forecast(S, r.posts, r.replies)?.mid, more = base && [[forecast(S, r.posts + 1, r.replies)?.mid, '글을 하나'], [r.reply && forecast(S, r.posts, r.replies + 10)?.mid, '답글을 10개']].filter(([x]) => x && x.days < base.days).sort((a, b) => a[0].days - b[0].days)[0];
   if (more) out.push({ title: `하루에 ${more[1]} 더 올리면 ${num(S.step)}명까지 ${num(base.days)}일이 ${num(more[0].days)}일로`, note: '지금까지의 평균으로 셈한 값입니다.', to: 'road' });
   return out;
