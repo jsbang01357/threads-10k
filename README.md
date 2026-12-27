@@ -4,7 +4,7 @@ English | [한국어](README.ko.md)
 
 **Self-hosted Threads MCP server & growth analytics on Cloudflare Workers Free Tier ($0/mo).**
 
-Automatically collects your Threads posts, hourly insights, and full reply history (thousands of past replies) every 10 minutes into your own Cloudflare D1 database, then exposes **19 MCP tools + 5 prompts** over **stateless OAuth 2.1 + Streamable HTTP** so Claude, ChatGPT, Codex, Gemini CLI, and Antigravity can audit your growth, mine forgotten replies for post ideas, and learn your real writing voice. Read-only Threads API — no auto-posting, no scraping.
+Automatically collects your Threads posts, hourly insights, and full reply history (thousands of past replies) every 10 minutes into your own Cloudflare D1 database, then exposes **20 MCP tools + 5 prompts** over **stateless OAuth 2.1 + Streamable HTTP** so Claude, ChatGPT, Codex, Gemini CLI, and Antigravity can audit your growth, mine forgotten replies for post ideas, and learn your real writing voice. Read-only Threads API — no auto-posting, no scraping.
 
 [Activity Grass Generator](https://threads.jisong.dev/grass?lang=en) · [Live Demo (EN)](https://threads.jisong.dev/demo?lang=en) · [Writing Editor](https://threads.jisong.dev/explore?lang=en) · [SDK Playground](https://threads.jisong.dev/dev?lang=en) · [npm SDK](https://www.npmjs.com/package/threads-10k-sdk) · [AI Setup Guide](docs/ai.md) · [Tool Reference](docs/tools.md)
 
@@ -20,7 +20,7 @@ Automatically collects your Threads posts, hourly insights, and full reply histo
 <img src="docs/grass.png" width="520" alt="GitHub README Threads activity graph SVG generated from synthetic data">
 </p>
 
-*Screenshots show fictional data. The live demo, writing editor, SDK, and MCP server work in English; the private self-hosted dashboard UI is currently in Korean (app v4.1, npm SDK v3.0.0 — see [UPDATES.md](UPDATES.md)).*
+*Screenshots show fictional data. The live demo, writing editor, SDK, and MCP server work in English; the private self-hosted dashboard UI is currently in Korean (app v4.2, npm SDK v3.0.0 — see [UPDATES.md](UPDATES.md)).*
 
 ---
 
@@ -161,9 +161,9 @@ Run my weekly Threads review using get_today_plan and get_growth_report. Give me
 
 ---
 
-## 19 MCP Tools & 5 Prompts
+## 20 MCP Tools & 5 Prompts
 
-17 tools are read-only; only `save_idea` and `star_idea` write to your draft queue (and never publish to Threads). See the **[Tool Reference](docs/tools.md)** for full schemas, parameters, and built-in prompts (`find_ideas`, `weekly_review`, `polish_draft`, `mine_reply_ideas`, `learn_voice`).
+17 tools are read-only; only `save_idea`, `update_idea`, and `star_idea` write to your draft queue (and never publish to Threads). See the **[Tool Reference](docs/tools.md)** for full schemas, parameters, and built-in prompts (`find_ideas`, `weekly_review`, `polish_draft`, `mine_reply_ideas`, `learn_voice`).
 
 | Tool | Purpose |
 |---|---|
@@ -184,6 +184,7 @@ Run my weekly Threads review using get_today_plan and get_growth_report. Give me
 | `list_trends` | Google Trends rising topics in Korea matched against your configured interests |
 | `list_ideas` | Saved drafts filtered by status and topic with cursor pagination |
 | `check_draft` | Pre-publish check: 500-char limit, placeholders, muted words, similarity to past posts |
+| `update_idea` | Edit a saved draft or change its status |
 | `star_idea` | Star or unstar a waiting draft |
 | `save_idea` | Save an approved draft to your queue with optional `reply_ids` provenance (never posts to Threads) |
 

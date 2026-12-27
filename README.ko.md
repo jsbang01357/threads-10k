@@ -42,7 +42,7 @@ npm run ideas
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jsbang01357/threads-10k)
 
-앱은 4.1, npm SDK는 3.0.0입니다. 달라진 점은 [업데이트 노트](UPDATES.md)에 있습니다.
+앱은 4.2, npm SDK는 3.0.0입니다. 달라진 점은 [업데이트 노트](UPDATES.md)에 있습니다.
 
 ## 4.0 · 오늘 할 일만 남기기
 
@@ -238,7 +238,7 @@ codex mcp login threads_10k
 
 ## AI가 쓰는 도구
 
-도구는 19개이고, 기록을 바꾸는 것은 `save_idea`와 `star_idea`뿐입니다. 넣을 수 있는 조건은 [도구 안내](docs/tools.ko.md)에 있습니다.
+도구는 20개이고, 기록을 바꾸는 것은 `save_idea`, `update_idea`, `star_idea`뿐입니다. 넣을 수 있는 조건은 [도구 안내](docs/tools.ko.md)에 있습니다.
 
 | 도구 | 하는 일 |
 |---|---|
@@ -259,6 +259,7 @@ codex mcp login threads_10k
 | `list_trends` | 지금 뜨는 이슈 |
 | `list_ideas` | 주제별 글감, `next_cursor`로 이어 읽기 |
 | `check_draft` | 초안을 내 옛 글과 견주기 |
+| `update_idea` | 담아 둔 글감 고치기와 상태 바꾸기 |
 | `star_idea` | 대기 중인 글감 찜하기와 풀기 |
 | `save_idea` | 글감 담기. 쓰레드에 올라가지는 않음 |
 
