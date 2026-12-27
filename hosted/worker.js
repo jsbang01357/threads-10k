@@ -20,7 +20,7 @@ const HEADERS = {
 };
 // 공개 화면과 순수 계산 모듈만 허용한다. 사용자 기록과 앱 코드는 로그인 뒤에 제공한다.
 const PUBLIC = new Set(['/explore', '/explore.js', '/explore.css', '/cards.mjs', '/harvest.mjs',
-  '/dev', '/dev.css', '/dev.mjs', '/sdk.mjs', '/graph.mjs', '/mock.mjs', '/sample.mjs', '/reproduce.mjs', '/analytics.mjs', '/coach.mjs', '/growth.mjs', '/demo', '/demo.mjs', '/grass', '/grass.mjs']);
+  '/dev', '/dev.css', '/dev.mjs', '/sdk.mjs', '/graph.mjs', '/mock.mjs', '/sample.mjs', '/reproduce.mjs', '/analytics.mjs', '/credit.mjs', '/coach.mjs', '/growth.mjs', '/demo', '/demo.mjs', '/grass', '/grass.mjs']);
 const OPEN = new Set([...PUBLIC, '/login', '/login.js', '/sw.js', '/jds.css', '/app.css', '/manifest.webmanifest', '/icon-180.png', '/icon-512.png']);
 
 const json = (body, status = 200, extra = {}) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...HEADERS, ...extra } });
@@ -48,11 +48,11 @@ async function page(req, env, url, now) {
   return res;
 }
 
-async function input(req, url) {
+async function input(req, url, most = 20000) {
   // 다른 웹사이트가 로그인된 브라우저로 요청을 보내지 못하게 한다
   if (req.headers.get('Origin') !== url.origin || !req.headers.get('Content-Type')?.startsWith('application/json')) throw new Bad('접근이 거부됐습니다.', 403);
   const raw = await req.text();
-  if (raw.length > 20000) throw new Bad('입력이 너무 깁니다.');
+  if (raw.length > most) throw new Bad('입력이 너무 깁니다.');
   let d;
   try { d = JSON.parse(raw || '{}'); } catch { /* 아래에서 거른다 */ }
   if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Bad('요청 형식이 올바르지 않습니다.');
@@ -60,7 +60,7 @@ async function input(req, url) {
 }
 
 async function api(req, env, url, now) {
-  const name = url.pathname.slice(5), post = req.method === 'POST', d = post && await input(req, url);
+  const name = url.pathname.slice(5), post = req.method === 'POST', d = post && await input(req, url, name === 'arrivals' ? 300000 : undefined);  // 팔로우 시각은 몇 해 치까지 받는다
   // 공개 데이터는 공유 RSS의 열 두 개만 사용한다. 세션, 계정별 관심 말, 글감은 읽지 않는다.
   if (name === 'public-trends' && req.method === 'GET') {
     const { results } = await env.DB.prepare('SELECT q,last FROM trends WHERE last=(SELECT MAX(last) FROM trends WHERE last>?) ORDER BY size DESC,q LIMIT 12').bind(now - 86400).all();

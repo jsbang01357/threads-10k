@@ -55,6 +55,7 @@ export function rates(S) {
   return {
     n: done.length, post: done.length >= 5 ? round(mean(done), 1) : null, low: done.length >= 5 ? round(mean(done.slice(Math.ceil(done.length / 10))), 1) : null,
     reply: went(28) >= 30 ? round(Math.max(0, S.month.fans.replies) / went(28), 3) : null,
+    other: round((S.month.fans.other ?? 0) / 28, 1),  // 맞팔과 프로필처럼 글과 답글로 설명되지 않는, 하루에 오는 사람
     posts: round(mine(14) / 14, 1), replies: round(went(14) / 14),  // 요즘 하루에 올리는 수
   };
 }
@@ -62,7 +63,7 @@ export function rates(S) {
 export function forecast(S, posts, replies, target = S.step ?? S.overview.goal) {
   const r = S.rates, left = Math.max(0, target - (S.overview.followers ?? 0));
   if (r.post == null || S.overview.followers == null) return null;
-  const at = each => { const gain = posts * each + replies * (r.reply ?? 0); return gain > 0 ? { gain: round(gain, 1), days: Math.ceil(left / gain), date: dayOf(S.now + Math.min(3650, left / gain) * DAY) } : null; };
+  const at = each => { const made = posts * each + replies * (r.reply ?? 0), gain = made > 0 ? made + r.other : 0; return gain > 0 ? { gain: round(gain, 1), days: Math.ceil(left / gain), date: dayOf(S.now + Math.min(3650, left / gain) * DAY) } : null; };
   return { left, mid: at(r.post), low: at(r.low) };
 }
 

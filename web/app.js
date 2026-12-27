@@ -640,7 +640,8 @@ function verdict() {
 function channels() {
   const { views, fans } = S.channels;
   return views && panel('어디서 왔나', '최근 7일', legend(['글', POST, 'dot'], ['답글', REPLY, 'dot']), share('조회수', views.posts, views.replies, '회'), share('새 팔로워', Math.max(0, fans.posts), Math.max(0, fans.replies), '명'),
-    h('p', { class: 'muted' }, '새 팔로워는 같은 시간에 생긴 조회수 비율로 나눈 추정입니다.'));
+    fans.other >= 1 && h('p', { class: 'muted' }, `이 밖에 ${n(fans.other)}명은 프로필이나 맞팔처럼 글로 설명되지 않는 사람입니다.`),
+    h('p', { class: 'muted' }, S.arrivals ? '새 팔로워는 실제로 팔로우한 시각과 조회수로 나눈 추정입니다.' : '새 팔로워는 늘어난 때와 조회수로 나눈 추정입니다. 설정에서 팔로우 기록을 넣으면 더 정확해집니다.'));
 }
 
 /* ---------- 1만으로 가는 길 ---------- */
@@ -663,7 +664,7 @@ function planner() {
     h('input', { type: 'range', id: 'p-' + key, min: 0, max, step, value: pace[key], oninput: e => { pace[key] = +e.target.value; show(); } }));
   show();
   return panel('숫자 바꿔 보기', `요즘은 하루 글 ${n(r.posts)}개, 답글 ${n(r.replies)}개`, h('div', { class: 'two goal' }, h('div', { class: 'stack' }, slide('posts', '하루에 올리는 글', 6, .5), slide('replies', '하루에 다는 답글', 100, 5)), out),
-    h('p', { class: 'muted' }, `글 하나에 ${n(r.post)}명` + (r.reply ? `, 답글 하나에 ${r.reply}명` : '') + '이 늘었던 평균으로 셈합니다. 많이 올리면 하나의 힘이 줄 수 있어 약속이 아니라 견주기용입니다.'));
+    h('p', { class: 'muted' }, `글 하나에 ${n(r.post)}명` + (r.reply ? `, 답글 하나에 ${r.reply}명` : '') + (r.other ? `, 그 밖에 하루 ${n(r.other)}명` : '') + '이 늘었던 평균으로 셈합니다. 많이 올리면 하나의 힘이 줄 수 있어 약속이 아니라 견주기용입니다.'));
 }
 function weeks() {
   const { now: a, before: b } = S.weekly, rows = [['새 팔로워', a.gain, b.gain], ['조회수', a.views, b.views], ['올린 글', a.posts, b.posts], ['단 답글', a.replies, b.replies]];
@@ -693,11 +694,12 @@ function detail(p) {
   const at = Object.entries(p.at).filter(([, v]) => v != null).map(([k, v]) => `${k}시간 ${n(v)}`).join(' · ');
   const d = dialog(when(p.ts) + '에 올린 글', h('p', { class: 'pre draft' }, p.text || '(글 없음)'),
     h('div', { class: 'j-actions' }, ext(p.permalink, '쓰레드에서 보기', 'j-btn j-btn--sm j-btn--secondary'), p.text && copy(p.text), p.text && keep(p.text.split('\n')[0], p.text, '옛 글', `${md(A.dayOf(p.ts))}에 조회 ${n(p.now.views)}회 나온 글`)),
-    h('dl', { class: 'j-metrics' }, metric('조회수', n(p.now.views), p.boost != null && `평소의 ${p.boost}배`), metric('새 팔로워', p.follows != null ? n(p.follows) : p.fans != null ? `약 ${n(Math.round(p.fans))}` : '없음', p.per1k != null && `조회 1천 회당 ${n(p.per1k)}명`),
+    h('dl', { class: 'j-metrics' }, metric('조회수', n(p.now.views), p.boost != null && `평소의 ${p.boost}배`), metric('새 팔로워', p.follows != null && !p.follows_old ? n(p.follows) : p.fans != null ? `약 ${n(Math.round(p.fans))}` : '없음', p.per1k != null && `조회 1천 회당 ${n(p.per1k)}명`),
       metric('댓글', n(p.now.replies), p.rates.대화 != null && `조회의 ${p.rates.대화}%`), metric('공유', p.rates.확산 == null ? '없음' : n((p.now.reposts || 0) + (p.now.quotes || 0) + (p.now.shares || 0)), p.rates.확산 != null && `조회의 ${p.rates.확산}%`)),
     at && h('p', { class: 'muted' }, '올린 뒤 조회수: ' + at),
     h('div', { class: 'j-form__row' }, [['유형', kind], ['소재', topic], ['브랜드 적합성', fit]].map(([t, el]) => h('div', { class: 'j-field' }, h('span', { class: 'j-field__label' }, t), el))),
     fold('app', '앱에서 본 값 적기', h('p', { class: 'muted' }, '프로필 방문과 팔로우는 쓰레드가 앱에서만 보여 줍니다. 적으면 추정치 대신 씁니다.'),
+      p.follows_old && callout('warn', `적어 둔 ${n(p.follows)}명보다 훨씬 늘었습니다`, '그 뒤에 더 퍼진 글로 보여 추정치를 씁니다. 앱에서 새 값을 보고 다시 적으면 그 값을 씁니다.'),
       form('저장', async (v, b) => await send('insight', { id: p.id, ...v }, '저장했습니다.', b) && d.close(), h('div', { class: 'j-form__row' }, count('프로필 방문', 'visits', p.visits ?? ''), count('팔로우', 'follows', p.follows ?? '')))));
 }
 
@@ -933,7 +935,7 @@ const VIEWS = {
         h('div', { class: 'row', style: 'margin-bottom:.75rem' }, h('label', { for: 'sort', class: 'muted' }, '정렬'), select([['ts', '최신순'], ['views', '조회수'], ['fans', '새 팔로워'], ['per1k', '1천 회당 팔로워'], ['talk', '댓글률']], postSort, { id: 'sort', style: 'width:auto', onchange: e => { postSort = e.target.value; render(); $('#sort').focus(); } }, null)),
         list.length ? table([['글'], ['조회수', 1], ['팔로워', 1], ['1천 회당', 1, 'wide'], ['댓글률', 1, 'wide'], ['확산율', 1, 'wide'], ['유형', 0, 'wide'], ['소재', 0, 'wide']],
           list.map(p => h('tr', {}, h('td', { class: 'post-cell' }, h('button', { class: 'link clip', onclick: () => detail(p) }, line(p.text, 120)), h('span', { class: 'muted' }, md(A.dayOf(p.ts)))),
-            num(n(p.now.views)), num(p.follows != null ? n(p.follows) : p.fans != null ? `약 ${n(Math.round(p.fans))}` : '없음'), num(n(p.per1k), 'wide'), num(pct(p.rates.대화), 'wide'), num(pct(p.rates.확산), 'wide'), h('td', { class: 'wide' }, p.kind), h('td', { class: 'wide' }, p.topic))), '글 성과') : empty('아직 수집한 글이 없습니다.'),
+            num(n(p.now.views)), num(p.follows != null && !p.follows_old ? n(p.follows) : p.fans != null ? `약 ${n(Math.round(p.fans))}` : '없음'), num(n(p.per1k), 'wide'), num(pct(p.rates.대화), 'wide'), num(pct(p.rates.확산), 'wide'), h('td', { class: 'wide' }, p.kind), h('td', { class: 'wide' }, p.topic))), '글 성과') : empty('아직 수집한 글이 없습니다.'),
         S.posts.length > postCount && button(`더 보기 (${S.posts.length - postCount}개)`, 'secondary', () => { postCount += 50; render(); }),
         h('p', { class: 'muted' }, '글을 누르면 자세한 숫자가 나오고 유형과 소재를 고칠 수 있습니다. 약이 붙은 팔로워는 추정치입니다. 1천 회당은 조회수 1,000회마다 늘어난 팔로워입니다.')));
   },
@@ -963,7 +965,7 @@ const VIEWS = {
     if (!S.web) return page('설정', null, null, alerts());
     const box = h('div', { class: 'stack' }, empty('불러오는 중입니다.'));
     busy(null, async () => box.replaceChildren(...accountPanels(await api('account'), box)));
-    return page('설정', null, null, connection(), planPanel(), box, updates());
+    return page('설정', null, null, connection(), arrivalsPanel(), planPanel(), box, updates());
   },
   more: () => page('더보기', null, S.web && h('a', { href:'/explore' }, '공개 글쓰기 홈 ↗'), h('section', { class: 'j-panel' }, h('ul', { class: 'list' }, entriesForApp(MORE).map(([k, t]) => h('li', {}, h('a', { class: 'go', href: '#' + k }, h('strong', {}, TABS[k]), h('span', { class: 'muted' }, t))))))),
 };
@@ -993,6 +995,24 @@ function connection(quick=false) {
     sync?.errors?.length > 0 && fold('errors', `건너뛴 항목 ${sync.errors.length}개`, h('ul', {}, sync.errors.map(e => h('li', {}, e)))),
     fold('token', '다시 연결하기', go('쓰레드 로그인으로'), paste),
     h('div', { class: 'j-actions' }, button('연결 끊기', 'ghost', e => confirm('쓰레드 연결을 끊을까요? 모아 둔 기록은 그대로 남습니다.') && send('token-delete', {}, '연결을 끊었습니다.', e.currentTarget))));
+}
+/** Meta에서 내려받은 zip에서 팔로우 시각만 꺼내 넣는다. zip은 이 기기 밖으로 나가지 않는다. */
+function arrivalsPanel() {
+  const have = S.arrivals, total = have?.hours.reduce((s, r) => s + r[1], 0), end = have && have.hours.at(-1)[0] * 3600;
+  const pick = h('input', { type: 'file', accept: '.zip,application/zip', hidden: true, onchange: () => {
+    const file = pick.files[0];
+    pick.value = '';
+    if (file) busy(open, async () => {
+      const { readArrivals } = await import('/arrivals.mjs'), hours = await readArrivals(await file.arrayBuffer());
+      await call('arrivals', { hours });
+      render();
+      toast(`팔로우 시각 ${n(hours.reduce((s, r) => s + r[1], 0))}명분을 넣었습니다. 글마다 새 팔로워를 다시 셈했습니다.`);
+    });
+  } }), open = button(have ? '새 파일로 바꾸기' : 'zip 고르기', have ? 'secondary' : '', () => pick.click());
+  return panel('실제 팔로우 기록', have ? `${n(total)}명, ${md(A.dayOf(end))}까지` : '넣으면 추정이 정확해집니다',
+    h('p', {}, '팔로워가 언제 왔는지로 글마다 데려온 사람을 다시 나눕니다. Meta 계정 센터의 내 정보 다운로드에서 받은 zip을 그대로 고르면 됩니다.'),
+    h('p', { class: 'muted' }, '파일은 이 기기에서만 열고, 한 시간에 몇 명이 왔는지만 저장합니다. 계정 이름은 저장하거나 보내지 않고, DM과 연락처는 열지 않습니다. 그 뒤에 온 사람은 10분마다 재는 팔로워 수로 이어서 셈합니다.'),
+    pick, h('div', { class: 'j-actions' }, open, have && button('기록 지우기', 'ghost', e => confirm('넣은 팔로우 기록을 지울까요? 글마다 새 팔로워는 팔로워 수로만 다시 셈합니다.') && send('arrivals', { remove: true }, '지웠습니다.', e.currentTarget))));
 }
 function planPanel() {
   const c = S.config, lines = a => a.map(x => x.join(' ')).join('\n'), list = a => a.join(', ');

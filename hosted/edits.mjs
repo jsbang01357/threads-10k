@@ -85,6 +85,13 @@ export async function act(db, name, d, now) {
         followers=COALESCE(excluded.followers,followers), views_30d=COALESCE(excluded.views_30d,views_30d)`, date(d.date) || dayOf(now), followers, views);
       return ['daily'];
     }
+    case 'arrivals': {  // Meta에서 내려받은 팔로우 시각. 화면이 계정 이름을 빼고 한 시간 단위로 묶어 보낸다.
+      if (d.remove) { await run("DELETE FROM settings WHERE key='arrivals'"); return null; }
+      const rows = Array.isArray(d.hours) ? d.hours : [], whole = x => Number.isSafeInteger(x) && x >= 0;
+      if (!rows.length || rows.length > 30000 || !rows.every((r, i) => Array.isArray(r) && r.length === 3 && r.every(whole) && r[1] > 0 && r[2] <= r[1] && r[0] * 3600 <= now && (!i || r[0] > rows[i - 1][0]))) throw new Bad('팔로우 기록을 읽지 못했습니다. 파일을 다시 골라 주세요.');
+      await run("INSERT OR REPLACE INTO settings(key,value) VALUES('arrivals',?)", JSON.stringify({ saved: now, hours: rows }));
+      return null;
+    }
     case 'post':
       await run('UPDATE posts SET kind=?, topic=?, brand_fit=? WHERE id=?', choice(d.kind, KINDS), await topic(), number(d.brand_fit), required(d.id));
       return ['posts'];
