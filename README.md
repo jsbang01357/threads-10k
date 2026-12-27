@@ -4,7 +4,7 @@ English | [한국어](README.ko.md)
 
 **Self-hosted Threads MCP server & growth analytics on Cloudflare Workers Free Tier ($0/mo).**
 
-Automatically collects your Threads posts, hourly insights, and full reply history (thousands of past replies) every 10 minutes into your own Cloudflare D1 database, then exposes **18 MCP tools + 5 prompts** over **stateless OAuth 2.1 + Streamable HTTP** so Claude, ChatGPT, Codex, Gemini CLI, and Antigravity can audit your growth, mine forgotten replies for post ideas, and learn your real writing voice. Read-only Threads API — no auto-posting, no scraping.
+Automatically collects your Threads posts, hourly insights, and full reply history (thousands of past replies) every 10 minutes into your own Cloudflare D1 database, then exposes **19 MCP tools + 5 prompts** over **stateless OAuth 2.1 + Streamable HTTP** so Claude, ChatGPT, Codex, Gemini CLI, and Antigravity can audit your growth, mine forgotten replies for post ideas, and learn your real writing voice. Read-only Threads API — no auto-posting, no scraping.
 
 [Activity Grass Generator](https://threads.jisong.dev/grass?lang=en) · [Live Demo (EN)](https://threads.jisong.dev/demo?lang=en) · [Writing Editor](https://threads.jisong.dev/explore?lang=en) · [SDK Playground](https://threads.jisong.dev/dev?lang=en) · [npm SDK](https://www.npmjs.com/package/threads-10k-sdk) · [AI Setup Guide](docs/ai.md) · [Tool Reference](docs/tools.md)
 
@@ -20,7 +20,7 @@ Automatically collects your Threads posts, hourly insights, and full reply histo
 <img src="docs/grass.png" width="520" alt="GitHub README Threads activity graph SVG generated from synthetic data">
 </p>
 
-*Screenshots show fictional data. The live demo, writing editor, SDK, and MCP server work in English; the private self-hosted dashboard UI is currently in Korean (app v4.0, npm SDK v3.0.0 — see [UPDATES.md](UPDATES.md)).*
+*Screenshots show fictional data. The live demo, writing editor, SDK, and MCP server work in English; the private self-hosted dashboard UI is currently in Korean (app v4.1, npm SDK v3.0.0 — see [UPDATES.md](UPDATES.md)).*
 
 ---
 
@@ -29,6 +29,7 @@ Automatically collects your Threads posts, hourly insights, and full reply histo
 - **$0/mo on Cloudflare Free Tier**: Runs on Cloudflare Workers + D1 + Durable Objects with zero runtime dependencies (~5ms CPU per cron cycle). Your data stays in your own Cloudflare account.
 - **Remote MCP with stateless OAuth 2.1**: Supports Streamable HTTP MCP (`2026-07-28`, `2025-11-25`, `2025-06-18`, `2025-03-26`), PKCE (`S256`), dynamic client registration, rotating refresh tokens, and Bearer API keys. Works out of the box with Claude, ChatGPT (Web & Desktop), Codex, Claude Code, Gemini CLI, and Antigravity.
 - **Full reply mining & voice learning**: Backfills your entire outgoing reply history (300 replies per 10 min) and tracks views/likes so AI can uncover buried stories, recurring themes, and your actual writing style — with automatic overlap checks against past posts and drafts.
+- **Follower attribution (v4.1)**: Estimates which posts and replies brought followers. Pick your Meta export zip in Settings to use real follow times. The zip is read in your browser, and only hourly counts are stored.
 - **Daily decision engine (v4.0)**: Picks one draft for today based on past topic performance, flags spreading posts with unanswered questions, sets a daily reply budget so you stop doom-replying, and gives a weekly review with one concrete change.
 - **Multi-user friend isolation & GitHub activity grass**: Invite friends with one-time links (each user gets an isolated Durable Object) and embed an auto-updating SVG activity graph in your GitHub README.
 - **Read-only by design**: Uses only `threads_basic`, `threads_manage_insights`, and `threads_read_replies`. Never auto-posts, never auto-replies, and never scrapes Threads.
@@ -160,9 +161,9 @@ Run my weekly Threads review using get_today_plan and get_growth_report. Give me
 
 ---
 
-## 18 MCP Tools & 5 Prompts
+## 19 MCP Tools & 5 Prompts
 
-17 tools are read-only; only `save_idea` writes to your draft queue (and never publishes to Threads). See the **[Tool Reference](docs/tools.md)** for full schemas, parameters, and built-in prompts (`find_ideas`, `weekly_review`, `polish_draft`, `mine_reply_ideas`, `learn_voice`).
+17 tools are read-only; only `save_idea` and `star_idea` write to your draft queue (and never publish to Threads). See the **[Tool Reference](docs/tools.md)** for full schemas, parameters, and built-in prompts (`find_ideas`, `weekly_review`, `polish_draft`, `mine_reply_ideas`, `learn_voice`).
 
 | Tool | Purpose |
 |---|---|
@@ -183,6 +184,7 @@ Run my weekly Threads review using get_today_plan and get_growth_report. Give me
 | `list_trends` | Google Trends rising topics in Korea matched against your configured interests |
 | `list_ideas` | Saved drafts filtered by status and topic with cursor pagination |
 | `check_draft` | Pre-publish check: 500-char limit, placeholders, muted words, similarity to past posts |
+| `star_idea` | Star or unstar a waiting draft |
 | `save_idea` | Save an approved draft to your queue with optional `reply_ids` provenance (never posts to Threads) |
 
 ---

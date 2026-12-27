@@ -2,7 +2,7 @@
 
 English | [한국어](tools.ko.md)
 
-Complete reference for the 18 MCP tools, 5 built-in prompts, and project file structure. Your AI client selects tools automatically — use this page when tuning prompts or inspecting parameters.
+Complete reference for the 19 MCP tools, 5 built-in prompts, and project file structure. Your AI client selects tools automatically — use this page when tuning prompts or inspecting parameters.
 
 ---
 
@@ -112,6 +112,9 @@ Lists saved drafts with cursor pagination.
 ### `check_draft`
 Pre-publish check (`text` required, does not save): 500-character limit, bracketed placeholders, muted words, similarity to past posts, and format medians.
 
+### `star_idea`
+`id` (required), `starred` (default `true`). Stars a waiting draft so it moves to the top of your list, or removes the star with `false`. Never edits or posts it.
+
 ### `save_idea`
 Saves an approved draft to your queue (only write tool; never posts to Threads).
 - `title` (required), `body` (up to 500 chars), `topic`, `due` (`YYYY-MM-DD`), `hour` (0–23), `reason`, `reply_ids` (up to 30 source reply IDs for provenance & deduplication), `format`.
@@ -138,7 +141,7 @@ In clients that support MCP prompts, these 5 workflows appear in the prompt menu
 | `hosted/auth.mjs` | Login, password hashing, one-time friend invites, API keys, AES-GCM token encryption |
 | `hosted/home.mjs` | Per-user isolated Durable Object storage (`Home`) |
 | `hosted/collect.mjs`, `hosted/trends.mjs` | Read-only Threads API collector (with backfill) and Google Trends fetcher |
-| `hosted/mcp.mjs`, `hosted/tools.mjs`, `hosted/mine.mjs` | Streamable HTTP MCP server, 18 tool definitions, and reply mining engine |
+| `hosted/mcp.mjs`, `hosted/tools.mjs`, `hosted/mine.mjs` | Streamable HTTP MCP server, 19 tool definitions, and reply mining engine |
 | `hosted/allow.mjs` | Stateless OAuth 2.1 (PKCE `S256`, dynamic client registration, rotating refresh tokens) |
 | `hosted/link.mjs` | Official Threads OAuth connect flow |
 | `hosted/grass.mjs`, `hosted/report.mjs` | GitHub README activity SVG generator and 7/28/90-day growth report |

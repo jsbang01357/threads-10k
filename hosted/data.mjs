@@ -66,7 +66,7 @@ export async function everything(db, now, extra) {
   const s = Object.fromEntries(results.map(r => [r.key, JSON.parse(r.value)]));
   const head = { ...extra, web: true, now, me: s.username ?? null, sync: s.last_sync ?? null, token: s.token ?? null, views_at: s.views_at ?? null, backfill: !!s.token && s.replies_back !== 'done',
     conversationPending: Object.entries(s).some(([key, v]) => key.startsWith('conversation:') && (v?.after || v?.retry)),
-    ideaStars: s.idea_stars ?? {}, ideasManual: s.ideas_manual === true,
+    ideaStars: s.idea_stars ?? {}, ideasManual: s.ideas_manual === true, arrivals: s.arrivals ?? null,
     found_total: found, written, parts: parts || 0, config: planOf(s.plan), planned: !!s.plan };
   return JSON.stringify(head).slice(0, -1) + `,${tables}}`;
 }

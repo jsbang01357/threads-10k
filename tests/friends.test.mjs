@@ -254,7 +254,7 @@ test('옛 규격과 새 규격으로 모두 이야기한다', async () => {
   assert.deepEqual([old.status, old.data.error.code, old.data.error.data.requested], [400, -32022, '1900-01-01']);
   const { tools } = (await rpc(env, key, 'tools/list')).data.result;
   assert.ok(tools.every(t => t.title && t.description && t.inputSchema.type === 'object' && t.name.length <= 64));
-  assert.deepEqual(tools.filter(t => !t.annotations.readOnlyHint).map(t => t.name), ['save_idea']);  // 쓰는 도구는 하나뿐이다
+  assert.deepEqual(tools.filter(t => !t.annotations.readOnlyHint).map(t => t.name), ['save_idea', 'star_idea']);  // 쓰는 도구는 글감 담기와 찜뿐이다
   const { prompts } = (await rpc(env, key, 'prompts/list')).data.result;
   for (const p of prompts) assert.match((await rpc(env, key, 'prompts/get', { name: p.name, arguments: { draft: '초안입니다' } })).data.result.messages[0].content.text, /\S/);
   assert.equal((await rpc(env, key, 'prompts/get', { name: 'constructor' })).data.error.code, -32602);
@@ -269,7 +269,7 @@ test('AI가 부르는 도구는 그 사람의 기록만 읽고, 글감만 담는
   raw.prepare('INSERT INTO replies(id,post_id,parent_id,username,text,ts) VALUES(?,?,?,?,?,?)').run('r', 'p', 'p', 'lee', '이건 어떻게 하셨어요?', now - H);
   raw.prepare('INSERT INTO outgoing(id,ts,text,len) VALUES(?,?,?,?)').run('p', now - H, '내가 단 댓글', 7);
   for (const { name } of (await rpc(env, a, 'tools/list')).data.result.tools) {
-    const r = await use(a, name, { id: 'p', text: '초안', title: '제목', query: '글', texts: ['초안'] });
+    const r = await use(a, name, { id: name === 'star_idea' ? 1 : 'p', text: '초안', title: '제목', query: '글', texts: ['초안'] });
     assert.ok(!r.data.result.isError, name + r.text);
   }
   assert.equal(said(await use(a, 'list_posts', { sort: 'views' })).글[0].글, '주인만 아는 글');
@@ -283,6 +283,13 @@ test('AI가 부르는 도구는 그 사람의 기록만 읽고, 글감만 담는
   assert.deepEqual([idea.title, idea.source, idea.reason, idea.due], ['김의 글감', '내 AI', '16시 · 반응', '2027-01-05']);
   assert.ok(!JSON.stringify(raw.prepare('SELECT * FROM ideas').all()).includes('김의 글감'));
   assert.match((await use(b, 'save_idea', { title: '길다', body: '가'.repeat(501) })).data.result.content[0].text, /500자를 넘습니다/);
+  const star = async a => said(await use(b, 'star_idea', a)), stars = async () => said(await use(b, 'list_ideas')).글감.filter(i => i.찜).map(i => i.제목);
+  const { id } = said(await use(b, 'list_ideas')).글감.find(i => i.제목 === '김의 글감');
+  assert.equal((await star({ id })).제목, '김의 글감');
+  assert.deepEqual(await stars(), ['김의 글감']);
+  await star({ id, starred: false });
+  assert.deepEqual(await stars(), []);
+  assert.match((await use(b, 'star_idea', { id: 9999 })).data.result.content[0].text, /대기 중인 글감이 아닙니다/);
   assert.match((await use(b, 'save_idea', { title: '가', topic: '없는 소재' })).data.result.content[0].text, /선택할 수 없는/);
   assert.equal((await use(b, 'publish', {})).data.error.code, -32602);
 });

@@ -1,4 +1,5 @@
 // 저장된 기록으로 지표를 계산한다. 웹과 맥 화면이 함께 쓴다. 추정한 값은 이름에 est를 붙인다.
+import { credit } from './credit.mjs';
 export const HOUR = 3600, DAY = 86400;
 const KST = 9 * HOUR;
 // 목표 시점(시간)과 허용 오차. 이 안에 측정값이 없으면 비워 둔다.
@@ -82,29 +83,6 @@ export function accountViews(D) {
   return (t0, t1) => sum(spans.map(([a, b, v]) => b > a ? v * Math.max(0, Math.min(t1, b) - Math.max(t0, a)) / (b - a) : 0));
 }
 
-/**
- * 늘어난 팔로워를 같은 시간에 생긴 조회수 비율로 나눈다. 글로 설명되지 않는 조회수는 답글 몫이다.
- * 실제 팔로우 수를 아는 글 23개에서 답글 몫을 빼지 않을 때보다 오차가 3분의 1로 줄었다(2026-12-24).
- */
-function credit(posts, points, account) {
-  const byPost = new Map(), steps = [];
-  let from = points[0];
-  for (const to of points.slice(1)) {
-    if (to[0] - from[0] < 6 * HOUR && to !== points.at(-1)) continue;
-    const [t0, a] = from, [t1, b] = to, each = posts.map(p => gained(p, t0, t1)), mine = sum(each);
-    const all = Math.max(mine, account(t0, t1));
-    // 조회가 거의 없던 때의 증가는 무엇 덕분인지 알 수 없다
-    if (b > a && all >= 300 * Math.min(1, (t1 - t0) / DAY)) {
-      posts.forEach((p, i) => each[i] && bump(byPost, p.id, (b - a) * each[i] / all));
-      steps.push([t0, t1, (b - a) * mine / all, (b - a) * (1 - mine / all)]);
-    }
-    from = to;
-  }
-  // 팔로워를 기록하기 전에 조회수 대부분이 나온 글은 추정할 수 없다
-  const known = posts.filter(p => points.length && viewsAt(p.curve, points[0][0]) <= p.curve.at(-1)[1] / 2);
-  return { byPost: new Map(known.filter(p => byPost.has(p.id)).map(p => [p.id, byPost.get(p.id)])), steps };
-}
-
 /** 글에서 자동으로 읽어 낸 형식 */
 export function features(p) {
   const text = p.text.trim();
@@ -142,11 +120,20 @@ function usual(posts, p, age) {
   return others.length >= 5 ? median(others.map(q => viewsAt(q.curve, q.ts + age))) : null;
 }
 
+// 나누는 셈은 무거워서 글감이나 설정만 바뀌었을 때는 지난 답을 쓴다
+let kept = {};
+function origins(D, posts, points, account) {
+  const key = JSON.stringify([points.length, points.at(-1), D.views_at, D.daily.length, posts.map(p => [p.id, p.follows, p.curve.length, p.curve.at(-1)])]);
+  if (kept.key !== key || kept.outgoing !== D.outgoing || kept.arrivals !== D.arrivals)
+    kept = { key, outgoing: D.outgoing, arrivals: D.arrivals, est: credit(posts, points, account, { replies: (D.outgoing || []).filter(r => !r.own), arrivals: D.arrivals }) };
+  return kept.est;
+}
+
 function enrich(D, now, points, account) {
   const snaps = Map.groupBy([...D.snapshots].sort((a, b) => a.at - b.at), s => s.post_id);
   const posts = D.posts.map(p => ({ ...p, snaps: snaps.get(p.id) || [] })).sort((a, b) => b.ts - a.ts);
   for (const p of posts) p.curve = curveOf(p);
-  const est = credit(posts, points, account);
+  const est = origins(D, posts, points, account);
   for (const p of posts) {
     const s = p.snaps.at(-1) || {}, v = s.views || 0;
     const rate = (...k) => v && k.some(x => s[x] != null) ? round(100 * sum(k.map(x => s[x] || 0)) / v, 2) : null;
@@ -156,7 +143,8 @@ function enrich(D, now, points, account) {
     p.rates = { 공감: likeRate, 대화: rate('replies'), 확산: rate('reposts', 'quotes', 'shares') };
     p.at = Object.fromEntries(Object.keys(CHECKPOINTS).map(h => [h, checkpoint(p, +h)]));
     p.est_followers = est.byPost.has(p.id) ? round(est.byPost.get(p.id), 1) : null;
-    p.fans = p.follows ?? p.est_followers;
+    p.follows_old = est.stale.has(p.id);  // 앱에서 적은 뒤로 훨씬 더 늘었다
+    p.fans = p.follows_old ? p.est_followers : p.follows ?? p.est_followers;
     p.per1k = p.fans != null && v >= 300 ? round(1000 * p.fans / v, 1) : null;
     p.features = features(p);
     p.age_h = round((now - p.ts) / HOUR, 1);
@@ -338,9 +326,9 @@ export function goalAt(pts, d) {
 /** 계정 조회수와 새 팔로워가 글과 답글 중 어디서 왔는지 */
 function channels(posts, steps, account, now, days) {
   const from = now - days * DAY, all = account(from, now), mine = sum(posts.map(p => gained(p, from, now)));
-  const part = steps.filter(s => s[1] > from).map(([t0, t1, a, b]) => { const k = (t1 - Math.max(t0, from)) / (t1 - t0); return [a * k, b * k]; });
+  const part = steps.filter(s => s[1] > from).map(([t0, t1, ...n]) => { const k = (t1 - Math.max(t0, from)) / (t1 - t0); return n.map(x => x * k); });
   return { days, views: all ? { posts: Math.round(Math.min(mine, all)), replies: Math.round(Math.max(0, all - mine)) } : null,
-    fans: { posts: round(sum(part.map(x => x[0]))), replies: round(sum(part.map(x => x[1]))) } };
+    fans: { posts: round(sum(part.map(x => x[0]))), replies: round(sum(part.map(x => x[1]))), other: round(sum(part.map(x => x[2]))) } };
 }
 
 function overview(D, posts, points, now) {

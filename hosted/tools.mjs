@@ -1,4 +1,4 @@
-/** 내 AI가 부르는 도구. 읽기와 글감 담기만 있다. 게시, 답글, 팔로우는 일부러 넣지 않았다. */
+/** 내 AI가 부르는 도구. 읽기와 글감 담기, 찜하기만 있다. 게시, 답글, 팔로우는 일부러 넣지 않았다. */
 import { build, dayOf, unpack } from '../web/analytics.mjs';
 import { LIMIT, check, forecast, guide } from '../web/coach.mjs';
 import { Bad } from './auth.mjs';
@@ -21,7 +21,7 @@ const paging = { sort_by: { type: 'string', enum: ['date', 'views', 'likes'], de
   cursor: { ...text, description: '이어 읽을 자리. 앞 답의 next_cursor를 그대로 넣는다. 조건은 cursor가 기억하므로 바꾸지 않는다' },
   compact: { type: 'boolean', description: '열 이름을 한 번만 적고 주소를 빼서 짧게 받는다. 전부 읽을 때 켠다. 주소는 get_reply_context로 다시 볼 수 있다' } };
 
-const brief = p => ({ id: p.id, 올린시각: time(p.ts), 글: cut(p.text, 500), 조회수: p.now.views, 새팔로워: p.fans == null ? null : Math.round(p.fans), 팔로워출처: p.follows != null ? '앱에서 본 값' : p.fans == null ? null : '추정',
+const brief = p => ({ id: p.id, 올린시각: time(p.ts), 글: cut(p.text, 500), 조회수: p.now.views, 새팔로워: p.fans == null ? null : Math.round(p.fans), 팔로워출처: p.follows != null && !p.follows_old ? '앱에서 본 값' : p.fans == null ? null : '추정',
   댓글수: p.now.replies, 댓글률: p.rates.대화, 공유율: p.rates.확산, 평소대비: p.boost, 유형: p.kind, 소재: p.topic, 주소: p.permalink });
 const comment = r => ({ 누가: r.username, 언제: time(r.ts), 댓글: cut(r.text, 400), 내글: r.post_id, 주소: r.permalink });
 
@@ -51,7 +51,7 @@ const TOOLS = {
       return {
         계정: S.me, 기준시각: time(S.now), 마지막수집: S.sync?.at ? time(S.sync.at) : null, 연결문제: S.sync?.problem?.message ?? (S.token ? null : '쓰레드를 연결하지 않았습니다'),
         팔로워: o.followers, 목표: o.goal, 다음고지: S.step, 오늘목표선: o.goal_today, 최근7일하루평균: o.avg7, 다가오는일정: o.events.map(([d, t]) => `${d} ${t}`),
-        지금속도: { 하루글: r.posts, 하루답글: r.replies, 글하나당팔로워: r.post, 잘된글을뺀값: r.low, 답글하나당팔로워: r.reply, 다음고지도달: ahead(S.step ?? o.goal), 목표도달: ahead(o.goal), 참고: '글과 답글의 몫은 조회수로 나눈 추정이고, 도달 날짜는 예측이 아니라 계산입니다.' },
+        지금속도: { 하루글: r.posts, 하루답글: r.replies, 글하나당팔로워: r.post, 잘된글을뺀값: r.low, 답글하나당팔로워: r.reply, 글과답글밖에서하루: r.other, 다음고지도달: ahead(S.step ?? o.goal), 목표도달: ahead(o.goal), 참고: '글과 답글의 몫은 팔로워가 늘어난 때와 조회수로 나눈 추정이고, 도달 날짜는 예측이 아니라 계산입니다.' },
         이번주: S.weekly.now, 지난주: S.weekly.before, 최근7일경로: S.channels, 지금할일: S.nudges.map(n => `${n.title}. ${n.note}`),
         오늘올릴글: S.agenda.due.map(i => ({ id: i.id, 제목: i.title })), 준비된글: S.agenda.ready, 답할댓글: S.unanswered.length,
         내가쓴댓글: await coverage(db), 관심말: S.config.interests, 빼고볼말: S.config.mute, 소재목록: S.topics,
@@ -138,7 +138,7 @@ const TOOLS = {
       const page = list.slice(index, index + some(a.limit, 200, 50));
       const more = index + page.length < list.length;
       return { 전체: list.length, has_more: more, next_cursor: more ? String(page.at(-1).id) : null,
-        글감: page.map(i => ({ id: i.id, 제목: i.title, 본문: cut(i.body, 300), 소재: i.topic, 올릴날: i.due, 메모: i.reason })) };
+        글감: page.map(i => ({ id: i.id, 제목: i.title, 본문: cut(i.body, 300), 소재: i.topic, 올릴날: i.due, 메모: i.reason, 찜: !!S.ideaStars?.[i.id] })) };
     },
   },
   check_draft: {
@@ -154,6 +154,15 @@ const TOOLS = {
       if ([...String(a.body ?? '')].length > LIMIT) throw new Bad(`본문이 ${LIMIT}자를 넘습니다. 줄여서 다시 담아 주세요.`);
       await act(db, 'idea', { title: a.title, body: a.body, topic: a.topic, due: a.due, hour: a.hour, reason: a.reason, reply_ids: a.reply_ids, format: a.format, source: '내 AI' }, now);
       return { 결과: '글감 목록에 담았습니다.' };
+    },
+  },
+  star_idea: {
+    title: '글감 찜하기', about: '대기 중인 글감에 별을 달아 목록 위로 모으거나 별을 뗀다. 사용자가 찜해 달라거나 풀어 달라고 한 글감에만 쓴다. 본문은 바뀌지 않고 쓰레드에 올라가지도 않는다.', writes: true,
+    input: { id: { type: 'integer', minimum: 1, description: 'list_ideas가 준 글감 id' }, starred: { type: 'boolean', default: true, description: '찜하면 true, 풀면 false' } }, need: ['id'],
+    run: async ({ db, now }, a) => {
+      const starred = a.starred ?? true;
+      await act(db, 'idea-star', { id: a.id, starred }, now);
+      return { 결과: starred ? '찜했습니다.' : '찜을 풀었습니다.', id: Number(a.id), 제목: await db.prepare('SELECT title FROM ideas WHERE id=?').bind(Number(a.id)).first('title') };
     },
   },
 };

@@ -48,9 +48,9 @@ function shouldReadZipEntry(name) {
 /**
  * Pure-JS ZIP extractor for browser & Node 22+ (zero dependencies).
  * Reads sizes from the Central Directory so streaming ZIPs with data descriptors work.
- * Extracts both Meta default HTML (threads_and_replies*.html) and JSON files.
+ * Extracts both Meta default HTML (threads_and_replies*.html) and JSON files, or whatever `wanted` picks.
  */
-export async function extractZipEntries(buffer) {
+export async function extractZipEntries(buffer, wanted = shouldReadZipEntry) {
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.byteLength < 22) throw new Error('Invalid ZIP file.');
@@ -84,7 +84,7 @@ export async function extractZipEntries(buffer) {
     const name = decoder.decode(bytes.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
     cdOffset += 46 + nameLen + extraLen + commentLen;
 
-    if (!shouldReadZipEntry(name) || name.endsWith('/')) continue;
+    if (!wanted(name) || name.endsWith('/')) continue;
     if (flags & 1) throw new Error(`Encrypted ZIP entry is not supported: ${name}`);
     if (localOffset + 30 > bytes.byteLength || view.getUint32(localOffset, true) !== 0x04034b50) {
       throw new Error(`Corrupted ZIP entry header: ${name}`);
@@ -1059,4 +1059,4 @@ function mount() {
   syncLang();
 }
 
-if (globalThis.document) mount();
+if (globalThis.document?.getElementById('dropzone')) mount();  // 앱은 zip을 읽는 함수만 가져다 쓴다

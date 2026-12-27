@@ -42,7 +42,7 @@ npm run ideas
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jsbang01357/threads-10k)
 
-앱은 4.0, npm SDK는 3.0.0입니다. 달라진 점은 [업데이트 노트](UPDATES.md)에 있습니다.
+앱은 4.1, npm SDK는 3.0.0입니다. 달라진 점은 [업데이트 노트](UPDATES.md)에 있습니다.
 
 ## 4.0 · 오늘 할 일만 남기기
 
@@ -238,7 +238,7 @@ codex mcp login threads_10k
 
 ## AI가 쓰는 도구
 
-도구는 18개이고, 기록을 바꾸는 것은 `save_idea` 하나입니다. 넣을 수 있는 조건은 [도구 안내](docs/tools.ko.md)에 있습니다.
+도구는 19개이고, 기록을 바꾸는 것은 `save_idea`와 `star_idea`뿐입니다. 넣을 수 있는 조건은 [도구 안내](docs/tools.ko.md)에 있습니다.
 
 | 도구 | 하는 일 |
 |---|---|
@@ -259,6 +259,7 @@ codex mcp login threads_10k
 | `list_trends` | 지금 뜨는 이슈 |
 | `list_ideas` | 주제별 글감, `next_cursor`로 이어 읽기 |
 | `check_draft` | 초안을 내 옛 글과 견주기 |
+| `star_idea` | 대기 중인 글감 찜하기와 풀기 |
 | `save_idea` | 글감 담기. 쓰레드에 올라가지는 않음 |
 
 ## 기록이 모이는 데 걸리는 시간
@@ -335,7 +336,7 @@ npm run reset-login -- https://내주소
 
 ## 숫자를 읽을 때
 
-- 글마다 새 팔로워는 추정입니다. 쓰레드가 알려 주지 않아, 같은 시간에 늘어난 사람을 조회수가 늘어난 비율로 나눕니다
+- 글마다 새 팔로워는 추정입니다. 쓰레드가 알려 주지 않아, 팔로워가 늘어난 때와 조회수에 가장 잘 맞게 나눕니다. 설정에서 Meta 내보내기 zip을 고르면 실제 팔로우 시각을 써서 더 정확해집니다. zip은 브라우저 안에서만 읽고 계정 이름은 저장하지 않습니다
 - 1만 명까지 걸리는 날은 지금까지의 평균으로 셈한 값입니다. 많이 올리면 글 하나의 힘이 줄 수 있습니다
 - 뜨는 이슈는 구글 트렌드가 공개한 한국 급상승 검색어입니다. 쓰레드 안의 순위는 공식 API로 받을 수 없어, 쓰레드 검색을 여는 단추를 두었습니다
 - 앱 통계의 하루는 미국 서부 시각으로 끊겨 한국 시각 오후 5시(여름 4시)에 바뀝니다
