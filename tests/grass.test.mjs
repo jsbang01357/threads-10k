@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { call, setup } from './kit.mjs';
+import { call, enter, setup } from './kit.mjs';
 import {
   THEMES,
   availableYears,
@@ -320,4 +320,37 @@ test('잘못된 JSON과 ZIP은 안전하게 오류를 던진다', async () => {
   assert.throws(() => parseExport(null));
   assert.throws(() => parseHtmlExport('<html><body>nothing</body></html>'));
   await assert.rejects(() => extractZipJson(new Uint8Array([1, 2, 3]).buffer));
+});
+
+test('공유 활동 요약 JSON(/activity/:id/:uuid.json)은 공개 집계만 반환하고 키가 틀리면 404를 준다', async () => {
+  const env = setup();
+  const cookie = await enter(env);
+  const now = Math.floor(Date.now() / 1000);
+  env.DB.raw.prepare('INSERT INTO followers(at, n) VALUES(?, ?)').run(now - 60, 2412);
+  env.DB.raw.prepare("INSERT INTO posts(id, text, ts) VALUES('p1', 'SECRET_BODY', ?)").run(now - 120);
+  env.DB.raw.prepare("INSERT INTO outgoing(id, ts, text) VALUES('r1', ?, 'SECRET_REPLY')").run(now - 100);
+
+  const share = await call(env, '/api/grass-share', { action: 'on', mode: 0, theme: 0 }, { cookie });
+  assert.equal(share.status, 200);
+  const jsonPath = share.data.path.replace(/\.svg$/, '.json');
+
+  const res = await call(env, jsonPath);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('Access-Control-Allow-Origin'), '*');
+  assert.equal(res.headers.get('Cache-Control'), 'public, max-age=300');
+  assert.equal(res.data.followers, 2412);
+  assert.equal(res.data.actions, 2);
+  assert.equal(res.data.activeDays, 1);
+  assert.ok(!res.text.includes('SECRET_BODY') && !res.text.includes('SECRET_REPLY'));
+
+  const svgRes = await call(env, share.data.path);
+  assert.equal(svgRes.status, 200);
+  assert.match(svgRes.text, /<svg/);
+
+  const badKey = await call(env, '/activity/1/00000000-0000-0000-0000-000000000000.json');
+  assert.equal(badKey.status, 404);
+
+  await call(env, '/api/grass-share', { action: 'off' }, { cookie });
+  const offRes = await call(env, jsonPath);
+  assert.equal(offRes.status, 404);
 });

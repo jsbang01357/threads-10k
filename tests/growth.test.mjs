@@ -46,6 +46,7 @@ test('주간 점검은 바꿀 것을 하나만 준다. 기록이 없어도 멈�
 });
 test('영어 체험판에는 한글이 섞이지 않는다', () => {
   const S = made(undefined, true), say = words(true), w = review(S);
+  assert.ok(pick(S).list.every(x => x.past.fans > 0));  // 가상 계정에서도 글이 팔로워를 데려온다
   const text = [...pick(S).list.map(say.why), say.replies(replyPlan(S)), say.worked(w), say.change(w), say.judge(w), JSON.stringify(followUp(S).ideas.map(i => [i.title, i.body, i.topic]))].join('\n');
   assert.doesNotMatch(text, /[가-힣]|NaN|undefined/);
 });

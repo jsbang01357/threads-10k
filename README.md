@@ -11,16 +11,16 @@ Automatically collects your Threads posts, hourly insights, and full reply histo
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jsbang01357/threads-10k)
 
 <p>
-<img src="docs/today.png" width="250" alt="Today screen: daily post pick, spreading post follow-up, and reply budget">
-<img src="docs/road.png" width="250" alt="10k roadmap screen: forecast calculator and weekly review">
-<img src="docs/network.png" width="250" alt="Audience network map: frequent commenters positioned closer to center">
+<img src="docs/today.en.png" width="250" alt="Today screen: follower goal, today's recommended post and why it was picked">
+<img src="docs/road.en.png" width="250" alt="10K screen: change posts and replies per day to see when you would reach your goal">
+<img src="docs/network.en.png" width="250" alt="People screen: a map where the most frequent repliers sit closest to you">
 </p>
 
 <p>
 <img src="docs/grass.png" width="520" alt="GitHub README Threads activity graph SVG generated from synthetic data">
 </p>
 
-*Screenshots show fictional data. The live demo, writing editor, SDK, and MCP server work in English; the private self-hosted dashboard UI is currently in Korean (app v4.2, npm SDK v3.0.0 — see [UPDATES.md](UPDATES.md)).*
+*Screenshots show the real app with fictional data. The whole app works in English and Korean: it follows your browser language, and you can switch in Settings. Try the [live demo](https://threads.jisong.dev/demo?lang=en) without signing in. App v4.3, npm SDK v3.0.0, see [UPDATES.md](UPDATES.md).*
 
 ---
 

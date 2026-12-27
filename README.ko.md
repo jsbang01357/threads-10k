@@ -16,7 +16,7 @@ Node.js 22.15 이상에서 실행하세요. 오프라인에서는 예제 ZIP을 
 
 SDK만 설치하면 질문함, 재방문, 글감, 관계망, 24시간 조회수, 문체, 유사도 분석을 가져다 쓸 수 있습니다. 브라우저용 SVG와 카드, 가상 API도 들어 있습니다. 이 저장소를 포크하면 대시보드와 [MCP 도구](docs/tools.ko.md)까지 직접 운영할 수 있습니다.
 
-**Turn forgotten replies into posts in your own voice.** Try the English or Korean editor, download a 4:5 card, or run the reply picker locally. The private dashboard is in Korean.
+**Turn forgotten replies into posts in your own voice.** Try the English or Korean editor, download a 4:5 card, or run the reply picker locally. The whole app works in English and Korean.
 
 **[쓰레드 잔디 만들기](https://threads.jisong.dev/grass)** · **[Live demo, no sign-in](https://threads.jisong.dev/demo?lang=en)** · [가상 계정 체험판](https://threads.jisong.dev/demo) · [Try the editor](https://threads.jisong.dev/explore?lang=en) · [무료 체험](https://threads.jisong.dev/explore) · [Developer example](examples/reply-to-post/README.md)
 
@@ -42,7 +42,7 @@ npm run ideas
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jsbang01357/threads-10k)
 
-앱은 4.2, npm SDK는 3.0.0입니다. 달라진 점은 [업데이트 노트](UPDATES.md)에 있습니다.
+앱은 4.3이고 한국어와 영어로 볼 수 있습니다. npm SDK는 3.0.0입니다. 달라진 점은 [업데이트 노트](UPDATES.md)에 있습니다.
 
 ## 4.0 · 오늘 할 일만 남기기
 

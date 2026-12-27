@@ -10,15 +10,18 @@ export function account(en, now) {
     [t('늘 가던 길에서 처음 보는 가게를 찾았어요.', 'Found a shop I had never noticed on my usual route.'), t('비 온 뒤 골목 냄새가 좋네요.', 'The alley smells great after rain.')],
     [t('서랍은 한 칸씩만 비우면 됩니다.', 'Empty one drawer at a time.'), t('안 쓰는 충전기부터 버리세요.', 'Start with the chargers you never use.')],
     [t('같은 책을 세 번째 읽는 중입니다.', 'Reading the same book for the third time.'), t('책갈피만 열두 개입니다.', 'I own twelve bookmarks and no finished books.')]];
-  const posts = [], snapshots = [], outgoing = [];
+  const posts = [], snapshots = [], outgoing = [], peaks = [], grown = (peak, ts, at) => at > ts ? peak * (1 - Math.exp((ts - at) / (12 * HOUR))) : 0;
   const add = (id, k, ts, peak, text) => {
+    peaks.push([peak, ts]);
     posts.push({ id, ts, text, topic: topics[k], media_type: 'TEXT_POST', is_quote: 0 });
-    for (const h of [1, 6, 24, 72]) if (ts + h * HOUR <= now) snapshots.push({ post_id: id, at: ts + h * HOUR, views: Math.round(peak * (1 - Math.exp(-h / 12))), likes: Math.round(peak / 60), replies: Math.round(peak / 300), reposts: 1, quotes: 0, shares: 1 });
+    for (const h of [1, 6, 24, 72]) if (ts + h * HOUR <= now) snapshots.push({ post_id: id, at: ts + h * HOUR, views: Math.round(grown(peak, ts, ts + h * HOUR)), likes: Math.round(peak / 60), replies: Math.round(peak / 300), reposts: 1, quotes: 0, shares: 1 });
   };
   for (let i = 0; i < 40; i++) { const k = i < 7 ? [3, 3, 1, 3, 2, 0, 1][i] : i % 4; add('p' + i, k, now - Math.round((i + 2) * 1.4 * DAY), power[k] * (.7 + i * 37 % 60 / 100), lines[k][i % lines[k].length] + (i >= 8 ? ` (${i})` : '')); }
   add('hot', 0, now - 26 * HOUR, 21000, t('계란찜을 전자레인지에 돌렸다가 천장까지 청소했습니다.', 'I microwaved an egg. I am now cleaning the ceiling.'));
   for (let i = 0; i < 260; i++) outgoing.push({ id: 'o' + i, ts: now - Math.round((i < 60 ? i / 9 : 7 + i / 6) * DAY) - 60, len: i % 3 ? 24 : 95, who: 0, views: (i % 3 ? i % 20 === 1 : i % 5 === 0) ? 900 : 20 + i % 40, own: false });
-  const followers = Array.from({ length: 60 }, (_, d) => ({ at: now - (59 - d) * DAY, n: 1180 + d * 9 + (d > 57 ? 60 : 0) }));
+  // 글이 퍼진 날에 팔로워도 더 는다. 매일 똑같이 늘면 어느 글이 데려왔는지 나눌 수 없다.
+  const reach = at => peaks.reduce((s, [peak, ts]) => s + grown(peak, ts, at), 0), from = now - 59 * DAY;
+  const followers = Array.from({ length: 60 }, (_, d) => ({ at: from + d * DAY, n: 1180 + d * 2 + Math.round((reach(from + d * DAY) - reach(from)) / 400) }));
   const idea = (id, k, title, body, due = null) => ({ id, topic: topics[k], title, body, due, status: '대기', created: now - 5 * DAY, source: '직접', reason: null });
   const ask = (id, username, text, h) => ({ id, post_id: 'hot', parent_id: 'hot', username, text, ts: now - h * HOUR, mine: 0, hidden: 0, skip: 0 });
   return { now, me: 'demo', web: false, demo: true, trends: [], posts, snapshots, outgoing, followers, daily: followers.map(f => ({ date: dayOf(f.at), followers: f.n })),
@@ -56,7 +59,7 @@ function draw(en) {
         h('ul', 'list', f.asks.map(a => h('li', '', h('strong', '', '@' + a.username), ' ' + a.text))), h('h3', 'sub', t('이어 올리기', 'Follow up with')), h('ul', 'list', f.ideas.map(i => h('li', '', h('strong', '', i.title), h('p', 'muted', i.body))))),
       r && card(t('3. 답글은 이만큼만', '3. Enough replies for today'), `${r.today}/${r.daily}`, h('p', '', say.replies(r))),
       card(t('4. 주간 점검', '4. Weekly review'), `${w.start} ~ ${w.end}`, h('h3', 'sub', t('통한 것', 'What worked')), w.worked && h('p', 'pre draft', w.worked.post.text), h('p', '', say.worked(w)), h('h3', 'sub', t('바꿀 것 하나', 'One thing to change')), h('p', '', h('strong', '', say.change(w))), h('p', 'muted', say.judge(w) ?? '')),
-      card(t('내 계정으로 쓰기', 'Use it with your account'), null, h('p', '', t('오픈소스라 내 Cloudflare 계정에 설치해 씁니다. 글을 대신 올리거나 답글을 달지 않습니다.', 'Open source. Install it on your own Cloudflare account. It never posts or replies for you. The full dashboard is in Korean for now.')), h('div', 'j-actions', link('GitHub', 'https://github.com/jsbang01357/threads-10k', 'j-btn j-btn--sm'), link(t('SDK 보기', 'See the SDK'), en ? '/dev?lang=en' : '/dev', '')))));
+      card(t('내 계정으로 쓰기', 'Use it with your account'), null, h('p', '', t('오픈소스라 내 Cloudflare 계정에 설치해 씁니다. 글을 대신 올리거나 답글을 달지 않습니다.', 'Open source. Install it on your own Cloudflare account. It never posts or replies for you. The full dashboard works in English and Korean.')), h('div', 'j-actions', link('GitHub', 'https://github.com/jsbang01357/threads-10k', 'j-btn j-btn--sm'), link(t('SDK 보기', 'See the SDK'), en ? '/dev?lang=en' : '/dev', '')))));
 }
 if (globalThis.document) {
   const asked = new URLSearchParams(location.search).get('lang');

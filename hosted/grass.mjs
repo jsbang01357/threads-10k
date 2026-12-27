@@ -34,10 +34,15 @@ export async function activity(env,d,now) {
   cache.rows.forEach((rows,i)=>{
     if (!mode || mode===i+1) for(const row of rows) counts[row.d-start]+=row.n;
   });
+  const total=counts.reduce((s,x)=>s+x,0), active=counts.filter(Boolean).length;
+  if (d.format==='json') {
+    const latest=await env.DB.prepare('SELECT n, at FROM followers ORDER BY at DESC LIMIT 1').first();
+    const daily=latest ? null : await env.DB.prepare('SELECT followers AS n FROM daily WHERE followers IS NOT NULL ORDER BY date DESC LIMIT 1').first();
+    return {followers:latest?.n ?? daily?.n ?? null,actions:total,activeDays:active,start:date(start),end:date(end),updatedAt:Math.max(cache.at,latest?.at ?? 0)};
+  }
   const colors=[['#d2e2ff','#98b9ff','#5486fa','#214bd1'],['#b1edc2','#67cd85','#28a65e','#116939'],['#e6d8fb','#c3a5f3','#9a6be0','#6326b5']][theme];
   colors.unshift('#e9eef5');
-  const label=['Posts + replies','Posts','Replies'][mode], total=counts.reduce((s,x)=>s+x,0);
-  const active=counts.filter(Boolean).length;
+  const label=['Posts + replies','Posts','Replies'][mode];
   let svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 870 228" width="870" height="228" role="img" aria-label="Threads activity"><rect width="870" height="228" rx="14" fill="#f9fbff"/><g font-family="system-ui,sans-serif" fill="#142649">';
   const text=(x,y,t,size=12,bold=500)=>'<text x="'+x+'" y="'+y+'" font-size="'+size+'" font-weight="'+bold+'">'+t+'</text>';
   const box=(x,y,c,title='')=>'<rect x="'+x+'" y="'+y+'" width="12" height="12" rx="3" fill="'+colors[c]+'">'+(title?'<title>'+title+'</title>':'')+'</rect>';

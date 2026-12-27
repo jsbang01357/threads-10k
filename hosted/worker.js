@@ -21,7 +21,7 @@ const HEADERS = {
 // 공개 화면과 순수 계산 모듈만 허용한다. 사용자 기록과 앱 코드는 로그인 뒤에 제공한다.
 const PUBLIC = new Set(['/explore', '/explore.js', '/explore.css', '/cards.mjs', '/harvest.mjs',
   '/dev', '/dev.css', '/dev.mjs', '/sdk.mjs', '/graph.mjs', '/mock.mjs', '/sample.mjs', '/reproduce.mjs', '/analytics.mjs', '/credit.mjs', '/coach.mjs', '/growth.mjs', '/demo', '/demo.mjs', '/grass', '/grass.mjs']);
-const OPEN = new Set([...PUBLIC, '/login', '/login.js', '/sw.js', '/jds.css', '/app.css', '/manifest.webmanifest', '/icon-180.png', '/icon-512.png']);
+const OPEN = new Set([...PUBLIC, '/login', '/login.js', '/lang.js', '/en.js', '/sw.js', '/jds.css', '/app.css', '/manifest.webmanifest', '/icon-180.png', '/icon-512.png']);
 
 const json = (body, status = 200, extra = {}) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...HEADERS, ...extra } });
 
@@ -140,7 +140,7 @@ async function link(req, env, url, now) {
   } catch (e) {
     if (!(e instanceof Bad || e instanceof ApiError)) throw e;
     const why = e.message.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
-    return new Response(`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>쓰레드 연결</title><link rel="stylesheet" href="/jds.css"><link rel="stylesheet" href="/app.css"><main class="gate"><div class="j-panel stack"><h1>연결하지 못했습니다</h1><p>${why}</p><p><a class="j-btn" href="/#settings">설정으로 돌아가기</a></p></div></main></html>`,
+    return new Response(`<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>쓰레드 연결</title><link rel="stylesheet" href="/jds.css"><link rel="stylesheet" href="/app.css"><body><main class="gate"><div class="j-panel stack"><h1>연결하지 못했습니다</h1><p>${why}</p><p><a class="j-btn" href="/#settings">설정으로 돌아가기</a></p></div></main><script src="/lang.js"></script></body></html>`,
       { status: 400, headers: { ...HEADERS, 'Content-Type': 'text/html; charset=utf-8' } });
   }
 }
@@ -151,10 +151,12 @@ export default {
     if (url.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(url.hostname)) return Response.redirect(url.href.replace(/^http:/, 'https:'), 301);
     try {
       if (at.startsWith('/activity/')) {
-        const match=/^\/activity\/([1-9]\d{0,11})\/([a-f0-9-]{36})\.svg$/.exec(at);
+        const match=/^\/activity\/([1-9]\d{0,11})\/([a-f0-9-]{36})\.(svg|json)$/.exec(at);
         if (req.method!=='GET' || !match || !await known(env,Number(match[1]))) throw new Bad('찾을 수 없습니다.',404);
-        const {svg}=JSON.parse(await ask(env,Number(match[1]),'activity',{key:match[2]},now));
-        return new Response(svg,{headers:{...HEADERS,'Content-Type':'image/svg+xml','Cache-Control':'public, max-age=300','Content-Security-Policy':"default-src 'none'; sandbox"}});
+        const ext=match[3];
+        const out=JSON.parse(await ask(env,Number(match[1]),'activity',{key:match[2],format:ext},now));
+        if (ext==='json') return json(out,200,{'Cache-Control':'public, max-age=300','Access-Control-Allow-Origin':'*'});
+        return new Response(out.svg,{headers:{...HEADERS,'Content-Type':'image/svg+xml','Cache-Control':'public, max-age=300','Content-Security-Policy':"default-src 'none'; sandbox"}});
       }
       return await (at === '/mcp' ? mcp : at.startsWith('/api/') ? api : at.startsWith('/oauth/') ? oauth : at === '/connect' || at.startsWith('/connect/') ? link : page)(req, env, url, now);
     } catch (e) {

@@ -41,7 +41,7 @@ svg text.strong{fill:var(--jds-text);font-weight:700}
 .key i{width:16px;height:0;border-top:2px solid var(--c)}
 .key i.dash{border-top-style:dashed}
 .key i.dot{width:10px;height:10px;border:0;border-radius:50%;background:var(--c)}
-.bars{display:grid;grid-template-columns:max-content minmax(3rem,1fr) max-content;gap:.4rem .75rem;align-items:center;font-size:.875rem}
+.bars{display:grid;grid-template-columns:fit-content(45%) minmax(3rem,1fr) max-content;gap:.4rem .75rem;align-items:center;font-size:.875rem}
 .bars .bar{height:14px;background:var(--s1);border-radius:0 4px 4px 0;min-width:2px}
 .bars .bar.few{opacity:.4}
 .bars .num{font-variant-numeric:tabular-nums}
@@ -181,3 +181,4 @@ code{overflow-wrap:anywhere}
 .idea-check{width:20px;height:20px;margin:.65rem 0 0;accent-color:var(--jds-accent);cursor:pointer}
 .idea-pick-row .idea-check--plain{margin-top:.15rem}
 .idea-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem}
+@media(max-width:360px){.j-table th,.j-table td{padding-inline:.5rem}}

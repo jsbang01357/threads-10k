@@ -84,11 +84,11 @@ export function review(S) {
 
 /** 사람에게 보여 줄 문장. 숫자는 위에서 정하고 여기서는 말만 고른다. */
 export function words(en) {
-  const n = v => Number(v).toLocaleString(en ? 'en-US' : 'ko-KR'), t = (ko, english) => en ? english : ko;
+  const n = v => Number(v).toLocaleString(en ? 'en-US' : 'ko-KR'), t = (ko, english) => en ? english : ko, name = topic => globalThis._ ? globalThis._(topic) : topic;  // 처음부터 있던 소재 이름은 화면의 언어로 보여 준다
   return {
     why({ idea, past, due, repeat }) {
       return [due && t('오늘로 잡아 둔 글입니다.', 'Scheduled for today.'),
-        past ? t(`'${idea.topic}' 글 ${past.n}편의 조회수 중앙값은 ${n(past.views)}회` + (past.fans == null ? '' : `, 새 팔로워는 약 ${n(past.fans)}명`) + '입니다.', `Your ${n(past.n)} ${idea.topic} posts have a median of ${n(past.views)} views` + (past.fans == null ? '.' : ` and about ${n(past.fans)} new followers.`))
+        past ? t(`'${idea.topic}' 글 ${past.n}편의 조회수 중앙값은 ${n(past.views)}회` + (past.fans == null ? '' : `, 새 팔로워는 약 ${n(past.fans)}명`) + '입니다.', `Your ${n(past.n)} ${name(idea.topic)} posts have a median of ${n(past.views)} views` + (past.fans == null ? '.' : ` and about ${n(past.fans)} new followers.`))
           : t('이 소재는 아직 견줄 글이 없습니다.', 'No past posts on this topic to compare yet.'),
         past && past.n < 5 && t('글이 적어 참고만 하세요.', 'Few posts, so treat this as a hint.'), repeat && t('최근 글과 소재가 같습니다.', 'Same topic as a recent post.')].filter(Boolean).join(' ');
     },
@@ -99,7 +99,7 @@ export function words(en) {
       return r.worked ? t(`24시간 조회수가 ${n(r.worked.views)}회로 이번 주 중앙값의 ${r.worked.ratio}배였습니다.`, `${n(r.worked.views)} views in 24 hours, ${r.worked.ratio}× this week's median.`) : r.n < 3 ? t('24시간이 지난 글이 아직 적습니다.', 'Too few posts are 24 hours old.') : t('뚜렷하게 앞선 글은 없었습니다.', 'No post clearly stood out this week.');
     },
     change({ change: c }) {
-      return c.kind === 'topic' ? t(`'${c.from.topic}' 글 하나를 '${c.to.topic}' 글로 바꿔 보세요. 지난 조회수 중앙값이 ${n(c.from.views)}회와 ${n(c.to.views)}회입니다.`, `Swap one ${c.from.topic} post for ${c.to.topic}. Past medians: ${n(c.from.views)} vs ${n(c.to.views)} views.`)
+      return c.kind === 'topic' ? t(`'${c.from.topic}' 글 하나를 '${c.to.topic}' 글로 바꿔 보세요. 지난 조회수 중앙값이 ${n(c.from.views)}회와 ${n(c.to.views)}회입니다.`, `Swap one ${name(c.from.topic)} post for ${name(c.to.topic)}. Past medians: ${n(c.from.views)} vs ${n(c.to.views)} views.`)
         : c.kind === 'replies' ? t(`남의 글에 다는 답글을 하루 ${n(c.from)}개에서 ${n(c.to)}개로 줄여 보세요.`, `Cut replies on other posts from ${n(c.from)} to ${n(c.to)} a day.`)
         : c.kind === 'posts' ? t(`글을 하루 하나로 맞춰 보세요. 이번 주는 ${n(c.from)}개였습니다.`, `Aim for one post a day. You posted ${n(c.from)} this week.`)
         : t('바꾸지 말고 한 주 더 이어 가세요.', 'Change nothing. Keep going for another week.');

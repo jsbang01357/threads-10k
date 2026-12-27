@@ -140,31 +140,31 @@ const keyOf = p => net.view === 'field' ? p.group : p.state;
 const matches = p => !net.query || p.id.toLowerCase().includes(net.query);
 const shown = p => (!net.only || keyOf(p) === net.only) && matches(p);
 const swatch = c => h('i', { class: 'dot' + (c ? '' : ' hollow'), style: c && `--c:${c}` });
-const dayOf = ts => new Date(ts * 1000).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric', timeZone: 'Asia/Seoul' });
+const dayOf = ts => new Date(ts * 1000).toLocaleDateString(LOCALE, { month: 'numeric', day: 'numeric', timeZone: 'Asia/Seoul' });
 const titleOf = (p, k = 18) => line((p.text || '').split('\n').find(t => t.trim())?.replace(/^\[(.*)\]$/, '$1'), k);
 
 function reunionPanel() {
   const { summary, people, shareable } = A.reunions(D, clock());
   const { start, end, total, returning } = summary;
-  const alt = start+' ~ '+end+'에 수집한 댓글 작성 계정 '+n(total)+'개 중 다른 날 다른 글에서 다시 만난 계정 '+n(returning)+'개';
-  const list = people.map(g => h('li', {}, h('strong', {}, '@'+g.name+' · '+g.days.size+'일'),
+  const alt = _`${start} ~ ${end}에 수집한 댓글 작성 계정 ${n(total)}개 중 다른 날 다른 글에서 다시 만난 계정 ${n(returning)}개`;
+  const list = people.map(g => h('li', {}, h('strong', {}, _`@${g.name} · ${g.days.size}일`),
     h('div',{class:'row'}, [...g.posts].map(id => S.posts.find(p => p.id===id)).filter(Boolean).map(p =>
       h('button',{class:'link clip',onclick:()=>detail(p)},line(p.text,40))))));
-  return panel('다시 만난 사람', '오늘까지 28일 · 지도 필터와 별도',
-    h('div',{class:'row between'},h('p',{},h('strong',{class:'reunion-total'},n(returning)), ' / '+n(total)+'계정'),
-      shareable && button('익명 카드 만들기','secondary',()=>dialog('다시 만난 사람',cardTools(k => Cards.reunionCard(summary,k),alt),empty('계정명과 댓글 내용은 넣지 않았어요.')))),
-    empty(md(start)+' ~ '+md(end)+' · 내 글에 다른 날, 다른 글로 다시 찾아온 계정이에요. 숨김과 넘긴 댓글은 뺐어요.'),
-    !shareable && empty('수집이 진행 중이거나 오류가 있거나, 5개 미만의 집단이 있으면 카드 저장을 쉬어요.'),
-    list.length>0 && fold('reunion-list','어떤 글에서 만났지?',h('ul',{class:'list'},list)));
+  return panel(_('다시 만난 사람'), _('오늘까지 28일 · 지도 필터와 별도'),
+    h('div',{class:'row between'},h('p',{},h('strong',{class:'reunion-total'},n(returning)), _` / ${n(total)}계정`),
+      shareable && button(_('익명 카드 만들기'),'secondary',()=>dialog(_('다시 만난 사람'),cardTools(k => Cards.reunionCard(summary,k,LANG==='en'),alt),empty(_('계정명과 댓글 내용은 넣지 않았어요.'))))),
+    empty(_`${md(start)} ~ ${md(end)} · 내 글에 다른 날, 다른 글로 다시 찾아온 계정이에요. 숨김과 넘긴 댓글은 뺐어요.`),
+    !shareable && empty(_('수집이 진행 중이거나 오류가 있거나, 5개 미만의 집단이 있으면 카드 저장을 쉬어요.')),
+    list.length>0 && fold('reunion-list',_('어떤 글에서 만났지?'),h('ul',{class:'list'},list)));
 }
 
 function networkPage() {
-  const box = h('div', { class: 'stack' }, h('p', { class: 'muted' }, '불러오는 중입니다.'));
+  const box = h('div', { class: 'stack' }, h('p', { class: 'muted' }, _('불러오는 중입니다.')));
   loadNet(box);
-  return page('관계망', '내 글에 온 사람과 내가 먼저 말을 건 공개 계정입니다', null,
+  return page(_('관계망'), _('내 글에 온 사람과 내가 먼저 말을 건 공개 계정입니다'), null,
     h('div', { class: 'row' },
-      h('label', { class: 'j-sr-only', for: 'nd' }, '기간'), select([['7', '최근 7일'], ['30', '최근 30일'], ['', '전체 기간']], net.days, { id: 'nd', style: 'width:auto', onchange: e => { net.days = e.target.value; net.pick = null; resetCam(); loadNet(box); } }, null),
-      h('label', { class: 'j-sr-only', for: 'nq' }, '계정 검색'), h('input', { class: 'j-input', id: 'nq', type: 'search', placeholder: '계정 검색', style: 'width:14rem', value: net.query,
+      h('label', { class: 'j-sr-only', for: 'nd' }, _('기간')), select([['7', _('최근 7일')], ['30', _('최근 30일')], ['', _('전체 기간')]], net.days, { id: 'nd', style: 'width:auto', onchange: e => { net.days = e.target.value; net.pick = null; resetCam(); loadNet(box); } }, null),
+      h('label', { class: 'j-sr-only', for: 'nq' }, _('계정 검색')), h('input', { class: 'j-input', id: 'nq', type: 'search', placeholder: _('계정 검색'), style: 'width:14rem', value: net.query,
         oninput: e => { net.query = e.target.value.trim().replace(/^@/, '').toLowerCase(); drawn?.light(); },
         onkeydown: e => { const hit = e.key === 'Enter' && net.query && NET?.nodes.find(shown); if (hit) choose({ kind: 'person', id: hit.id }, true); } })),
     box);
@@ -172,61 +172,61 @@ function networkPage() {
 const resetCam = () => { net.cam = { k: 1, x: 0, y: 0 }; };
 
 async function loadNet(box) {
-  try { NET = await call('network?days=' + (net.days || '')); } catch (e) { return box.replaceChildren(empty(e.message)); }
+  try { NET = await call('network?days=' + (net.days || '')); } catch (e) { return box.replaceChildren(empty(_(e.message))); }
   paintNet(box);
 }
 
 function paintNet(box) {
   drawn?.stop(); drawn = null;
-  if (!NET.nodes.length) return box.replaceChildren(panel('관계망', null, empty('이 기간에 교류한 계정이 없습니다.')));
+  if (!NET.nodes.length) return box.replaceChildren(panel(_('관계망'), null, empty(_('이 기간에 교류한 계정이 없습니다.'))));
   const go = view => { net.view = view; net.only = null; if (net.pick?.kind === 'post') net.pick = null; resetCam(); paintNet(box); $(`#map-${view}`).focus(); };
   const order = Object.keys(net.view === 'field' ? FIELDS : STATES);
   const cast = net.view === 'post' ? NET.nodes.filter(p => Object.keys(p.posts).length) : NET.nodes;
   const lay = net.view === 'post' ? weave(cast, NET.posts) : net.only ? spread(cast.filter(p => keyOf(p) === net.only)) : orbit(cast, order, keyOf);
-  const present = net.view === 'post' ? lay.dots.map(d => d.p) : cast, info = h('aside', { class: 'map-info', 'aria-label': '선택한 항목', hidden: true });
-  const chips = order.filter(k => present.some(p => keyOf(p) === k)).map(k => h('button', { class: 'chip', 'aria-pressed': String(net.only === k), title: net.view === 'field' ? null : STATES[k][1],
+  const present = net.view === 'post' ? lay.dots.map(d => d.p) : cast, info = h('aside', { class: 'map-info', 'aria-label': _('선택한 항목'), hidden: true });
+  const chips = order.filter(k => present.some(p => keyOf(p) === k)).map(k => h('button', { class: 'chip', 'aria-pressed': String(net.only === k), title: net.view === 'field' ? null : _(STATES[k][1]),
     'data-key': k, onclick: () => {
       net.only = net.only === k ? null : k;
       if (net.view !== 'post') { resetCam(); paintNet(box); return $(`.chip[data-key="${k}"]`).focus(); }
       chips.forEach(c => c.setAttribute('aria-pressed', String(c.dataset.key === net.only))); drawn.light();
     } },
-    swatch(net.view === 'field' ? FIELDS[k] : STATES[k][0]), k, h('span', { class: 'muted' }, n(present.filter(p => keyOf(p) === k).length))));
+    swatch(net.view === 'field' ? FIELDS[k] : STATES[k][0]), _(k), h('span', { class: 'muted' }, n(present.filter(p => keyOf(p) === k).length))));
   const zoom = (label, text, f) => h('button', { class: 'j-btn j-btn--secondary j-btn--sm', 'aria-label': label, title: label, onclick: f }, text);
-  const frame = h('div', { class: 'map-frame' }, h('div', { class: 'map-zoom' }, zoom('확대', '+', () => drawn.zoom(1.5)), zoom('축소', '−', () => drawn.zoom(1 / 1.5)), zoom('처음 크기로', '맞춤', () => { resetCam(); drawn.place(); })));
+  const frame = h('div', { class: 'map-frame' }, h('div', { class: 'map-zoom' }, zoom(_('확대'), '+', () => drawn.zoom(1.5)), zoom(_('축소'), '−', () => drawn.zoom(1 / 1.5)), zoom(_('처음 크기로'), _('맞춤'), () => { resetCam(); drawn.place(); })));
   const map = h('div', { class: 'map' }, frame, info);
-  const note = [net.view !== 'post' && (net.only ? '확대하면 이름이 더 보입니다. 고른 것을 한 번 더 누르면 전체 지도로 돌아갑니다.' : '위에서 하나를 누르면 그 사람들만 펼쳐 이름을 보여 줍니다.'),
-    NET.total > NET.nodes.length && `자주 온 ${n(NET.nodes.length)}개만 그렸습니다.`,
-    net.view === 'post' && cast.length < NET.nodes.length && `어느 글에 왔는지 기록이 없는 ${n(NET.nodes.length - cast.length)}개는 뺐습니다.`,
-    net.view === 'post' && NET.posts.length > lay.posts.length && `사람이 많이 온 글 ${lay.posts.length}개만 그렸습니다.`,
-    NET.summed && `${dayOf(NET.summed[1])} 이전 기록 일부는 계정별 합계뿐이라 횟수가 실제보다 적을 수 있습니다.`].filter(Boolean).join(' ');
+  const note = [net.view !== 'post' && (net.only ? _('확대하면 이름이 더 보입니다. 고른 것을 한 번 더 누르면 전체 지도로 돌아갑니다.') : _('위에서 하나를 누르면 그 사람들만 펼쳐 이름을 보여 줍니다.')),
+    NET.total > NET.nodes.length && _`자주 온 ${n(NET.nodes.length)}개만 그렸습니다.`,
+    net.view === 'post' && cast.length < NET.nodes.length && _`어느 글에 왔는지 기록이 없는 ${n(NET.nodes.length - cast.length)}개는 뺐습니다.`,
+    net.view === 'post' && NET.posts.length > lay.posts.length && _`사람이 많이 온 글 ${lay.posts.length}개만 그렸습니다.`,
+    NET.summed && _`${dayOf(NET.summed[1])} 이전 기록 일부는 계정별 합계뿐이라 횟수가 실제보다 적을 수 있습니다.`].filter(Boolean).join(' ');
   box.replaceChildren(...[
     reunionPanel(),
-    panel(`계정 ${n(NET.total)}개`, MAPS[net.view][1],
+    panel(_`계정 ${n(NET.total)}개`, _(MAPS[net.view][1]),
       h('div', { class: 'row between', style: 'margin-bottom:.75rem' },
-        h('div', { class: 'seg', role: 'group', 'aria-label': '지도 보기' }, Object.entries(MAPS).filter(([k]) => k !== 'field' || sorts()).map(([k, v]) => h('button', { id: 'map-' + k, 'aria-pressed': String(k === net.view), onclick: () => go(k) }, v[0]))),
-        h('div', { class: 'row', role: 'group', 'aria-label': '골라 보기' }, chips)),
-      lay.dots.length ? map : empty('어느 글에 온 사람인지 아직 알 수 없습니다. 댓글을 수집하면 표시합니다.'),
+        h('div', { class: 'seg', role: 'group', 'aria-label': _('지도 보기') }, Object.entries(MAPS).filter(([k]) => k !== 'field' || sorts()).map(([k, v]) => h('button', { id: 'map-' + k, 'aria-pressed': String(k === net.view), onclick: () => go(k) }, _(v[0])))),
+        h('div', { class: 'row', role: 'group', 'aria-label': _('골라 보기') }, chips)),
+      lay.dots.length ? map : empty(_('어느 글에 온 사람인지 아직 알 수 없습니다. 댓글을 수집하면 표시합니다.')),
       note && h('p', { class: 'muted', style: 'margin-top:.6rem' }, note),
-      net.view !== 'field' && h('details', {}, h('summary', {}, '색의 뜻'), h('ul', { class: 'list' }, Object.entries(STATES).map(([k, [c, why]]) => h('li', { class: 'key' }, h('span', {}, swatch(c), h('strong', {}, k)), why)))),
-      h('details', {}, h('summary', {}, '표로 보기'), table([['계정'], ['관계'], ...sorts() ? [['분류']] : [], ['받은 댓글', 1], ['내 답글', 1], ['온 글', 1], ['마지막', 1]],
-        NET.nodes.map(p => h('tr', {}, h('td', {}, h('button', { class: 'j-btn j-btn--ghost j-btn--sm', onclick: () => choose({ kind: 'person', id: p.id }, true) }, '@' + p.id)), h('td', {}, p.state), sorts() && h('td', {}, p.category || '미분류'),
-          [n(p.in), n(p.out), n(Object.keys(p.posts).length || null), dayOf(p.last)].map(v => h('td', { class: 'j-num' }, v)))), '교류한 계정'))),
+      net.view !== 'field' && h('details', {}, h('summary', {}, _('색의 뜻')), h('ul', { class: 'list' }, Object.entries(STATES).map(([k, [c, why]]) => h('li', { class: 'key' }, h('span', {}, swatch(c), h('strong', {}, _(k))), _(why))))),
+      h('details', {}, h('summary', {}, _('표로 보기')), table([[_('계정')], [_('관계')], ...sorts() ? [[_('분류')]] : [], [_('받은 댓글'), 1], [_('내 답글'), 1], [_('온 글'), 1], [_('마지막'), 1]],
+        NET.nodes.map(p => h('tr', {}, h('td', {}, h('button', { class: 'j-btn j-btn--ghost j-btn--sm', onclick: () => choose({ kind: 'person', id: p.id }, true) }, '@' + p.id)), h('td', {}, _(p.state)), sorts() && h('td', {}, p.category || _('미분류')),
+          [n(p.in), n(p.out), n(Object.keys(p.posts).length || null), dayOf(p.last)].map(v => h('td', { class: 'j-num' }, v)))), _('교류한 계정')))),
     care(),
-    sorts() && panel('교류한 독자 구성', '댓글까지 수집한 계정 기준', S.audience.length ? table([['분류'], ['계정', 1], ['많이 반응한 글']], S.audience.map(a => h('tr', {}, h('td', {}, a.category), h('td', { class: 'j-num' }, n(a.n)), h('td', {}, a.top.map(t => h('div', {}, `${line(t.text, 45)} (${t.n}명)`))))), '교류한 독자 구성') : empty('댓글을 수집하면 표시합니다.'))].filter(Boolean));
+    sorts() && panel(_('교류한 독자 구성'), _('댓글까지 수집한 계정 기준'), S.audience.length ? table([[_('분류')], [_('계정'), 1], [_('많이 반응한 글')]], S.audience.map(a => h('tr', {}, h('td', {}, _(a.category)), h('td', { class: 'j-num' }, n(a.n)), h('td', {}, a.top.map(t => h('div', {}, _`${line(t.text, 45)} (${t.n}명)`))))), _('교류한 독자 구성')) : empty(_('댓글을 수집하면 표시합니다.')))].filter(Boolean));
   if (lay.dots.length) { drawn = drawMap(frame, info, lay); inspect(); }
 }
 
 /** 지도에서 바로 할 일로 이어지는 목록 */
 function care() {
   const lists = [
-    ['답글 기다리는 사람', '최근 7일', p => p.waiting, p => p.waiting > 1 ? `댓글 ${p.waiting}개` : `전체 ${p.in}번`],
-    ['뜸해진 단골', '4번 이상 왔고 7일 넘게 없음', p => p.state === '뜸해짐' && p.in >= 4, p => `${dayOf(p.last)}까지 ${p.in}번`],
-    ['자주 오는 새 얼굴', '7일 안에 처음 와서 4번 이상', p => p.in >= 4 && NET.now - p.first <= WEEK, p => `${p.in}번`],
-    ['분류할 단골', '분야를 정하면 분야 지도에 모입니다', p => sorts() && p.in >= 4 && !p.category, p => `${p.in}번`]];
+    [_('답글 기다리는 사람'), _('최근 7일'), p => p.waiting, p => p.waiting > 1 ? _`댓글 ${p.waiting}개` : _`전체 ${p.in}번`],
+    [_('뜸해진 단골'), _('4번 이상 왔고 7일 넘게 없음'), p => p.state === '뜸해짐' && p.in >= 4, p => _`${dayOf(p.last)}까지 ${p.in}번`],
+    [_('자주 오는 새 얼굴'), _('7일 안에 처음 와서 4번 이상'), p => p.in >= 4 && NET.now - p.first <= WEEK, p => _`${p.in}번`],
+    [_('분류할 단골'), _('분야를 정하면 분야 지도에 모입니다'), p => sorts() && p.in >= 4 && !p.category, p => _`${p.in}번`]];
   return h('div', { class: 'two' }, lists.map(([title, note, f, say]) => {
     const all = NET.nodes.filter(f), more = all.length - 8;
     return all.length > 0 && panel(title, note, h('div', { class: 'row' }, all.slice(0, 8).map(p => h('button', { class: 'j-btn j-btn--secondary j-btn--sm', onclick: () => choose({ kind: 'person', id: p.id }, true) }, '@' + p.id, h('span', { class: 'muted' }, say(p)))),
-      more > 0 && h('span', { class: 'muted' }, `외 ${more}명`)));
+      more > 0 && h('span', { class: 'muted' }, _`외 ${more}명`)));
   }));
 }
 
@@ -249,31 +249,31 @@ async function inspect() {
   const item = pick && (pick.kind === 'post' ? NET.posts : NET.nodes).find(x => x.id === pick.id);
   box.hidden = !item;
   if (!item) return box.replaceChildren();
-  const head = title => h('div', { class: 'map-head' }, h('h3', {}, title), h('button', { class: 'j-btn j-btn--ghost j-btn--sm', onclick: () => choose(null) }, '닫기'));
+  const head = title => h('div', { class: 'map-head' }, h('h3', {}, title), h('button', { class: 'j-btn j-btn--ghost j-btn--sm', onclick: () => choose(null) }, _('닫기')));
   const jump = (kind, id, label, note) => h('li', {}, h('button', { class: 'link', onclick: () => choose({ kind, id }, true) }, label), h('span', { class: 'muted' }, note));
   box.scrollTop = 0;
   if (pick.kind === 'post') {
     const crowd = NET.nodes.filter(p => p.posts[item.id]).sort((a, b) => b.posts[item.id] - a.posts[item.id]);
     const post = S.posts.find(p => p.id === item.id);
     return box.replaceChildren(head(titleOf(item, 40)),
-      h('p', { class: 'row muted' }, h('span', {}, when(item.ts)), post && h('span', {}, `조회 ${n(post.now.views)}`), ext(item.permalink, '열기')),
-      h('p', {}, `${n(crowd.length)}명이 왔고, 그중 ${n(crowd.filter(p => Object.keys(p.posts).length > 1).length)}명은 다른 글에도 왔습니다.`),
-      h('ul', { class: 'brief' }, crowd.map(p => jump('person', p.id, '@' + p.id, `${p.posts[item.id]}번`))));
+      h('p', { class: 'row muted' }, h('span', {}, when(item.ts)), post && h('span', {}, _`조회 ${n(post.now.views)}`), ext(item.permalink, _('열기'))),
+      h('p', {}, _`${n(crowd.length)}명이 왔고, 그중 ${n(crowd.filter(p => Object.keys(p.posts).length > 1).length)}명은 다른 글에도 왔습니다.`),
+      h('ul', { class: 'brief' }, crowd.map(p => jump('person', p.id, '@' + p.id, _`${p.posts[item.id]}번`))));
   }
-  const p = item, ask = S.unanswered.find(r => r.username === p.id), talk = h('div', { class: 'stack', style: 'gap:.6rem' }, empty('불러오는 중입니다.'));
+  const p = item, ask = S.unanswered.find(r => r.username === p.id), talk = h('div', { class: 'stack', style: 'gap:.6rem' }, empty(_('불러오는 중입니다.')));
   const visited = NET.posts.filter(x => p.posts[x.id]).reverse();
   box.replaceChildren(...[head('@' + p.id),
-    h('p', { class: 'row muted' }, h('span', { class: 'key' }, h('span', {}, swatch(STATES[p.state][0]), p.state)), ext('https://www.threads.com/@' + encodeURIComponent(p.id), '프로필 열기')),
-    h('p', {}, `받은 댓글 ${n(p.in)}번 · 내 답글 ${n(p.out)}번`), h('p', { class: 'muted' }, dayOf(p.first) === dayOf(p.last) ? `${dayOf(p.last)} 하루` : `${dayOf(p.first)}부터 ${dayOf(p.last)}까지`),
-    ask && h('div', { class: 'bubble', style: 'max-width:none' }, h('p', { class: 'pre' }, line(ask.text, 160)), h('p', { class: 'row muted' }, '답글 기다림', ext(ask.permalink, '답하러 가기'))),
+    h('p', { class: 'row muted' }, h('span', { class: 'key' }, h('span', {}, swatch(STATES[p.state][0]), _(p.state))), ext('https://www.threads.com/@' + encodeURIComponent(p.id), _('프로필 열기'))),
+    h('p', {}, _`받은 댓글 ${n(p.in)}번 · 내 답글 ${n(p.out)}번`), h('p', { class: 'muted' }, dayOf(p.first) === dayOf(p.last) ? _`${dayOf(p.last)} 하루` : _`${dayOf(p.first)}부터 ${dayOf(p.last)}까지`),
+    ask && h('div', { class: 'bubble', style: 'max-width:none' }, h('p', { class: 'pre' }, line(ask.text, 160)), h('p', { class: 'row muted' }, _('답글 기다림'), ext(ask.permalink, _('답하러 가기')))),
     // 맥에 있는 사본은 보기 전용이라 저장할 수 없다.
-    !S.web ? h('p', {}, `분류 ${p.category || '없음'}` + (p.note ? ` · ${p.note}` : '')) : sorts() && form('저장', (v, b) => saveContact({ username: p.id, ...v }, b), field('분류', 'category', { options: S.categories, value: p.category }), field('메모', 'note', { value: p.note || '' })),
-    visited.length > 0 && [h('h4', {}, `온 글 ${visited.length}개`), h('ul', { class: 'brief' }, visited.map(x => net.view === 'post' && drawn?.has(x.id) ? jump('post', x.id, titleOf(x, 24), `${p.posts[x.id]}번`) : h('li', {}, h('span', {}, titleOf(x, 24)), h('span', { class: 'muted' }, `${p.posts[x.id]}번`))))],
-    h('h4', {}, '나눈 대화'), talk].flat().filter(Boolean));
+    !S.web ? h('p', {}, _`분류 ${p.category || _('없음')}${p.note ? ` · ${p.note}` : ''}`) : sorts() && form(_('저장'), (v, b) => saveContact({ username: p.id, ...v }, b), field(_('분류'), 'category', { options: S.categories, value: p.category }), field(_('메모'), 'note', { value: p.note || '' })),
+    visited.length > 0 && [h('h4', {}, _`온 글 ${visited.length}개`), h('ul', { class: 'brief' }, visited.map(x => net.view === 'post' && drawn?.has(x.id) ? jump('post', x.id, titleOf(x, 24), _`${p.posts[x.id]}번`) : h('li', {}, h('span', {}, titleOf(x, 24)), h('span', { class: 'muted' }, _`${p.posts[x.id]}번`))))],
+    h('h4', {}, _('나눈 대화')), talk].flat().filter(Boolean));
   let said;
-  try { said = await call('conversation?username=' + encodeURIComponent(p.id)); } catch (e) { return talk.replaceChildren(empty(e.message)); }
-  talk.replaceChildren(...(said.length ? said.map(t => h('div', { class: 'bubble' + (t.from === p.id ? '' : ' mine') }, h('p', { class: 'pre' }, t.text), h('p', { class: 'row muted' }, when(t.ts), ext(t.permalink, '열기'))))
-    : [empty('수집한 대화가 없습니다. 횟수만 남은 옛 기록이거나, 다른 사람과 나눈 대화입니다.')]));
+  try { said = await call('conversation?username=' + encodeURIComponent(p.id)); } catch (e) { return talk.replaceChildren(empty(_(e.message))); }
+  talk.replaceChildren(...(said.length ? said.map(t => h('div', { class: 'bubble' + (t.from === p.id ? '' : ' mine') }, h('p', { class: 'pre' }, t.text), h('p', { class: 'row muted' }, when(t.ts), ext(t.permalink, _('열기')))))
+    : [empty(_('수집한 대화가 없습니다. 횟수만 남은 옛 기록이거나, 다른 사람과 나눈 대화입니다.'))]));
 }
 
 /** 화면 전체를 다시 그리지 않고 지도만 갱신해 보던 자리를 지킨다. */
@@ -284,7 +284,7 @@ async function saveContact(body, btn) {
     [S, NET] = [r.state || await call('state'), await call('network?days=' + (net.days || ''))];
     const box = $('.map')?.closest('.stack');
     if (box) paintNet(box);
-    toast('저장했습니다.');
+    toast(_('저장했습니다.'));
   } catch (e) { toast(e.message); if (btn) btn.disabled = false; }
 }
 
@@ -292,7 +292,7 @@ const pen = typeof document === 'undefined' ? null : document.createElement('can
 function drawMap(frame, info, lay) {
   const cam = () => net.cam, [x0, y0, x1, y1] = lay.box, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   const nodes = [...lay.posts, ...lay.dots], by = new Map(nodes.map(d => [d.id, d]));
-  const svg = s('svg', { id: 'net', role: 'img', 'aria-label': `관계망 지도. 계정 ${lay.dots.length}개. 같은 내용을 아래 표로 볼 수 있습니다.` });
+  const svg = s('svg', { id: 'net', role: 'img', 'aria-label': _`관계망 지도. 계정 ${lay.dots.length}개. 같은 내용을 아래 표로 볼 수 있습니다.` });
   const back = s('g'), web = s('g'), hot = s('g'), front = s('g'), words = s('g', { class: 'words' });
   const rings = lay.rings.map(r => [r, s('circle', { class: 'ring' })]);
   const lines = [...lay.links.map(l => ({ a: l.dot, b: l.hub, n: l.n })), ...NET.edges.filter(e => by.has(e.a) && by.has(e.b)).map(e => ({ a: by.get(e.a), b: by.get(e.b), n: e.n, talk: true }))]
@@ -301,7 +301,7 @@ function drawMap(frame, info, lay) {
     const c = d.p && colourOf(d.p);
     d.el = d.post ? s('circle', { class: 'hub' }) : s('circle', { class: 'dot' + (c ? '' : ' hollow') + (d.p.waiting && net.view === 'field' ? ' wait' : ''), fill: c || 'var(--jds-surface)' });
   }
-  const me = lay.rings.length && [s('circle', { class: 'hub', r: 26 }), s('text', { class: 'on', 'text-anchor': 'middle' }, '나')];
+  const me = lay.rings.length && [s('circle', { class: 'hub', r: 26 }), s('text', { class: 'on', 'text-anchor': 'middle' }, _('나'))];
   back.append(...rings.map(r => r[1]));
   web.append(...lines.map(l => l.el));
   front.append(...nodes.map(d => d.el), ...(me || []));
@@ -381,14 +381,14 @@ function drawMap(frame, info, lay) {
     used.push({ x: bar.offsetLeft + bar.offsetWidth / 2, y: bar.offsetTop + bar.offsetHeight / 2, w: bar.offsetWidth + 6, h: bar.offsetHeight + 6, a: 0 });
     if (me) used.push({ x: X({ x: 0 }), y: Y({ y: 0 }), w: 2 * mine(), h: 2 * mine(), a: 0 });
     for (const g of lay.signs) {
-      const t = put1(`${g.key} ${n(g.n)}`, 0, 0, '', true), side = g.x / (x1 || 1);
+      const t = put1(`${_(g.key)} ${n(g.n)}`, 0, 0, '', true), side = g.x / (x1 || 1);
       let x = X(g) + side * t.w / 2, y = Y(g) + 4 + (g.y > 0 ? 8 : 0);
       if (cam().k <= 1.02) x = Math.max(t.w / 2 + 2, Math.min(W - t.w / 2 - 2, x));
-      const l = put1(`${g.key} ${n(g.n)}`, x, y, 'sign', true);
+      const l = put1(`${_(g.key)} ${n(g.n)}`, x, y, 'sign', true);
       used.push(l.box); out.push(l.el());
     }
     if (lay.rings.length) for (const r of lay.rings) {
-      const l = put1(r.label, X({ x: 0 }), Y({ y: -r.r }) + 4, 'scale');
+      const l = put1(_(r.label), X({ x: 0 }), Y({ y: -r.r }) + 4, 'scale');
       if (inside(l.box) && !used.some(b => hit(b, l.box))) { used.push(l.box); out.push(l.el()); }
     }
     const rank = d => (d === over || d === pick ? 1e6 : 0) + (near.has(d) ? 1e5 : 0) + (net.query && d.p && matches(d.p) ? 1e4 : 0) + (d.post ? 1e3 + d.post.people : d.p.in);
@@ -448,9 +448,9 @@ function drawMap(frame, info, lay) {
   const hover = (d, e) => {
     if (d !== over) { over = d; svg.style.cursor = d ? 'pointer' : cam().k > 1 ? 'grab' : ''; light(); }
     if (!d) return untip();
-    if (d.post) return tip(e, titleOf(d.post, 40), `${dayOf(d.post.ts)} · ${n(d.post.people)}명`);
+    if (d.post) return tip(e, titleOf(d.post, 40), _`${dayOf(d.post.ts)} · ${n(d.post.people)}명`);
     const seen = Object.keys(d.p.posts).length;
-    tip(e, '@' + d.id, `${d.p.state} · ${d.p.category || '미분류'}`, `받은 댓글 ${n(d.p.in)}번 · 내 답글 ${n(d.p.out)}번`, seen > 1 ? `글 ${seen}개에 옴` : '', d.p.note || '');
+    tip(e, '@' + d.id, `${_(d.p.state)} · ${d.p.category || _('미분류')}`, _`받은 댓글 ${n(d.p.in)}번 · 내 답글 ${n(d.p.out)}번`, seen > 1 ? _`글 ${seen}개에 옴` : '', d.p.note || '');
   };
   const held = new Map();
   let moved = false;
