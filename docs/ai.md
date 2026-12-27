@@ -47,7 +47,7 @@ Official docs: [Connect and test your plugin](https://developers.openai.com/plug
 2. Click **+** and choose **Add custom MCP server**.
 3. Enter a name and description, and set **Connection** to `https://YOUR_DOMAIN/mcp`.
 4. Choose **OAuth** (leave Client ID and Client Secret blank).
-5. Acknowledge the notice (**I understand and want to continue**) and click **Create as a plugin** (verify 19 tools are discovered).
+5. Acknowledge the notice (**I understand and want to continue**) and click **Create as a plugin** (verify 20 tools are discovered).
 6. Install the plugin and click **Allow** when your site opens.
 7. In a new chat, type `@` to select the plugin and ask: *"Mine 3 post ideas from my past replies."*
 
@@ -166,4 +166,4 @@ npx @modelcontextprotocol/inspector@latest
 - Access is granted only after you explicitly click **Allow**. Authorization codes are single-use and expire in 2 minutes.
 - Access tokens expire after 24 hours and rotate via refresh tokens. Refresh tokens rotate on every use; reuse of an already-rotated token immediately revokes the connection.
 - Unused OAuth connections expire automatically after 90 days. Manual Bearer keys remain active until revoked.
-- Each connection can only read the authorizing user's own data; the only write actions are `save_idea` and `star_idea`.
+- Each connection can only read the authorizing user's own data; the only write actions are `save_idea`, `update_idea`, and `star_idea`.

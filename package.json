@@ -1,6 +1,6 @@
 {
   "name": "threads-10k",
-  "version": "4.1.0",
+  "version": "4.2.0",
   "private": true,
   "description": "Self-hosted Threads MCP server and growth analytics on Cloudflare Workers Free Tier ($0/mo)",
   "license": "MIT",

@@ -127,6 +127,30 @@ export async function act(db, name, d, now) {
         title, body, kind, due, status, 'hour' in d ? timed(reason, hour) : reason ?? null, id);
       return ['ideas'];
     }
+    case 'idea-edit': {  // 보낸 것만 바꾼다. 나머지 칸은 그대로 둔다.
+      const id = number(d.id), old = id && await db.prepare('SELECT * FROM ideas WHERE id=?').bind(id).first();
+      if (!old) throw new Bad('그런 글감이 없습니다.', 404);
+      const manual = await db.prepare("SELECT value FROM settings WHERE key='ideas_manual'").first('value') === 'true', set = {};
+      if (manual && ('due' in d || 'hour' in d)) throw new Bad('날짜를 정하지 않는 글감 목록입니다. 올릴 날과 시각은 빼고 고쳐 주세요.');
+      if ('title' in d) set.title = required(d.title, 200);
+      if ('body' in d) set.body = text(d.body) || '';
+      if ('topic' in d) set.topic = await topic();
+      if ('due' in d) set.due = date(d.due);
+      if ('reason' in d || 'hour' in d) {
+        const hour = 'hour' in d ? number(d.hour) : number(/^(\d+)시( · |$)/.exec(old.reason || '')?.[1]);
+        if (hour > 23) throw new Bad('올릴 시각을 확인해 주세요.');
+        set.reason = timed('reason' in d ? text(d.reason, 500) : old.reason, hour);
+      }
+      if ('status' in d) {
+        set.status = choice(required(d.status), ['대기', '사용함', '보류']);
+        if (set.status !== '사용함') set.post_id = null;
+        if (manual && set.status !== old.status) set.due = set.status === '사용함' ? dayOf(now) : null;
+      }
+      const names = Object.keys(set);
+      if (!names.length) throw new Bad('바꿀 내용을 적어 주세요.');
+      await run(`UPDATE ideas SET ${names.map(k => k + '=?').join(', ')} WHERE id=?`, ...Object.values(set), id);
+      return ['ideas'];
+    }
     case 'idea-delete': {
       const raw = 'ids' in d ? d.ids : [d.id];
       if (!Array.isArray(raw) || !raw.length || raw.length > 500) throw new Bad('지울 글감을 확인해 주세요.');
