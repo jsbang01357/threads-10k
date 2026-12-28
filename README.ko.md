@@ -42,7 +42,7 @@ npm run ideas
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jsbang01357/threads-10k)
 
-앱은 4.4이고 한국어와 영어로 볼 수 있습니다. npm SDK는 3.0.0입니다. 달라진 점은 [업데이트 노트](UPDATES.md)에 있습니다.
+앱은 4.4.1이고 한국어와 영어로 볼 수 있습니다. npm SDK는 3.0.0입니다. 달라진 점은 [업데이트 노트](UPDATES.md)에 있습니다.
 
 ## 4.0 · 오늘 할 일만 남기기
 
