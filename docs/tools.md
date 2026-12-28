@@ -105,7 +105,7 @@ Google Trends rising search topics in Korea with related news headlines and inte
 
 ### `list_ideas`
 Lists saved drafts with cursor pagination.
-- `status`: `대기` (default / queued), `사용함` (used), or `보류` (paused).
+- `status`: `대기` (default / queued), `사용함` (used), `보류` (paused), or `매운맛` (spicy: stories you keep apart so they are not posted by accident; left out of default lists and suggestions).
 - `topic`: Optional topic filter. `starred`: `true` for starred drafts only.
 - `id`: Return one draft with its full body. Lists cut bodies at 300 characters.
 - `limit`: 1–200 (default 50), `cursor`: `next_cursor` from previous response.
@@ -114,14 +114,14 @@ Lists saved drafts with cursor pagination.
 Pre-publish check (`text` required, does not save): 500-character limit, bracketed placeholders, muted words, similarity to past posts, and format medians.
 
 ### `update_idea`
-`id` (required), plus any of `title`, `body`, `topic`, `status`, `due`, `hour`, `reason`. Changes only the fields you send and returns the draft before and after. `body` replaces the whole text (up to 500 chars). `due` and `hour` are refused when your queue has no dates. Never changes a published post.
+`id` (required), plus any of `title`, `body`, `topic`, `status`, `due`, `hour`, `reason`. Set `status` to `매운맛` to move a draft into Spicy, or `대기` to take it out. Changes only the fields you send and returns the draft before and after. `body` replaces the whole text (up to 500 chars). `due` and `hour` are refused when your queue has no dates. Never changes a published post.
 
 ### `star_idea`
 `id` (required), `starred` (default `true`). Stars a waiting draft so it moves to the top of your list, or removes the star with `false`. Never edits or posts it.
 
 ### `save_idea`
 Saves an approved draft to your queue (never posts to Threads) and returns its `id`.
-- `title` (required), `body` (up to 500 chars), `topic`, `due` (`YYYY-MM-DD`), `hour` (0–23), `reason`, `reply_ids` (up to 30 source reply IDs for provenance & deduplication), `format`, `starred` (`true` also stars it).
+- `title` (required), `body` (up to 500 chars), `topic`, `due` (`YYYY-MM-DD`), `hour` (0–23), `reason`, `reply_ids` (up to 30 source reply IDs for provenance & deduplication), `format`, `starred` (`true` also stars it), `spicy` (`true` saves it apart as `매운맛`; cannot be combined with `starred`).
 
 ---
 

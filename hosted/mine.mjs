@@ -158,7 +158,7 @@ export async function context(db, id) {
     내댓글: { ...full(r), 지표를잰시각: r.at ? time(r.at) : null, 사라진것을안시각: r.lost ? time(r.lost) : null },
     원본게시물: post ? { id: post.id, 언제: time(post.ts), 글: post.text, 주소: post.permalink, 지운글: !!post.gone } : null,
     부모댓글: up ? said(up) : null, 원본에바로단댓글: r.post_id && self?.parent_id ? !!direct : null, 이어진답글: r.post_id ? below.results.map(said) : null,
-    이댓글로만든글감: ideas.results.map(i => ({ id: i.id, 제목: i.title, 상태: i.status })), 맥락완전: !missing.length, 빠진것: missing,
+    이댓글로만든글감: ideas.results.map(i => ({ id: i.id, 제목: i.status === '매운맛' ? '매운맛 글감' : i.title, 상태: i.status })), 맥락완전: !missing.length, 빠진것: missing,
   };
 }
 
@@ -258,8 +258,9 @@ async function written(db) {
   const used = new Map(), list = posts.results.map(p => ({ 종류: '올린 글', id: p.id, text: p.text, 주소: p.permalink }));
   for (const i of ideas.results) {
     const text = [i.title, i.body].filter(Boolean).join('\n');
-    list.push({ 종류: i.status === '사용함' ? '올린 글감' : i.status === '보류' ? '보류한 글감' : '대기 글감', id: String(i.id), text });
-    for (const r of JSON.parse(i.reply_ids ?? '[]')) used.set(r, { 글감: String(i.id), 제목: i.title });
+    const spicy = i.status === '매운맛', name = spicy ? '매운맛 글감' : i.title;  // 겹치는지는 알려 주되 떼어 둔 이야기의 내용은 옮기지 않는다
+    list.push({ 종류: spicy ? name : i.status === '사용함' ? '올린 글감' : i.status === '보류' ? '보류한 글감' : '대기 글감', id: String(i.id), text, ...(spicy && { 가림: true }) });
+    for (const r of JSON.parse(i.reply_ids ?? '[]')) used.set(r, { 글감: String(i.id), 제목: name });
   }
   if (used.size) for (const r of (await db.prepare('SELECT id,text,permalink FROM outgoing WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify([...used.keys()])).all()).results) list.push({ 종류: '글감에 쓴 댓글', id: r.id, text: r.text, 주소: r.permalink, ...used.get(r.id) });
   for (const x of list) { x.bag = bag(x.text); x.key = same(x.text); }
@@ -361,7 +362,7 @@ export async function candidates(db, a) {
     kept.push(b);
     if (kept.length <= from) continue;
     const kin = old.list.filter(x => x.id !== r.id).map(x => [near(b, x.bag).inside, x]).sort((x, y) => y[0] - x[0])[0];
-    const c = { ...pack(r), 고른까닭: why, 보이는갈래: [...r.kinds], ...(kin?.[0] > .6 && r.size >= 10 && { 닮은것: { 종류: kin[1].종류, id: kin[1].id, 글: cut(kin[1].text, 60) } }) };
+    const c = { ...pack(r), 고른까닭: why, 보이는갈래: [...r.kinds], ...(kin?.[0] > .6 && r.size >= 10 && { 닮은것: { 종류: kin[1].종류, id: kin[1].id, 글: kin[1].가림 ? null : cut(kin[1].text, 60) } }) };
     if (!room(c) && out.length) break;
     out.push(c);
   }
@@ -387,7 +388,7 @@ export async function overlap(db, a) {
   if (texts.some(t => t.length > 2000)) throw new Bad('글감 하나는 2,000자까지 적을 수 있습니다.');
   const [{ list }, back, token] = await Promise.all([written(db), setting(db, 'posts_back'), setting(db, 'token')]), often = new Map();
   for (const x of list) { x.words = nouns(x.text); for (const [w] of x.words) often.set(w, (often.get(w) ?? 0) + 1); }
-  const show = (x, more) => ({ 종류: x.종류, id: x.id, 글: cut(x.text.replace(/\s+/g, ' '), 120), ...(x.주소 && { 주소: x.주소 }), ...(x.글감 && { 글감: x.글감 }), ...more });
+  const show = (x, more) => ({ 종류: x.종류, id: x.id, 글: x.가림 ? null : cut(x.text.replace(/\s+/g, ' '), 120), ...(x.주소 && { 주소: x.주소 }), ...(x.글감 && { 글감: x.글감 }), ...more });
   const results = texts.map(t => {
     const b = bag(t), key = same(t), words = nouns(t), exact = [], phrase = [], topic = [];
     for (const x of list) {

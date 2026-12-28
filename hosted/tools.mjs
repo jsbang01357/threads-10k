@@ -128,8 +128,8 @@ const TOOLS = {
     run: async ({ S }, a) => ({ 안내: OUTSIDE, 이슈: S.issues.slice(0, some(a.limit, 60, 25)).map(t => ({ 검색어: t.q, 내관심: t.match && (t.near ? t.match : `기사 하나에만 나옴: ${t.match}`), 몇시간전: t.hours, 지금도뜨는중: t.hot, 검색량: t.size + '회 이상', 기사: t.news.map(n => `${n.title} (${n.from})`) })) }),
   },
   list_ideas: {
-    title: '글감 목록', about: '이미 적어 둔 글감과 초안. 새 글감을 내기 전에 겹치지 않는지 본다. 긴 본문은 잘려 …로 끝난다. id를 넣으면 그 글감 하나의 본문을 끝까지 준다.',
-    input: { id: { type: 'integer', minimum: 1, description: '이 글감 하나만 본다. 다른 조건은 쓰지 않는다' }, starred: { type: 'boolean', description: 'true면 찜한 글감만' }, status: { type: 'string', enum: ['대기', '사용함', '보류'], default: '대기' }, limit: whole(200, 50), topic: text,
+    title: '글감 목록', about: '이미 적어 둔 글감과 초안. 새 글감을 내기 전에 겹치지 않는지 본다. 긴 본문은 잘려 …로 끝난다. id를 넣으면 그 글감 하나의 본문을 끝까지 준다. 매운맛은 실수로 올리면 곤란해 따로 떼어 둔 글감이다. 사용자가 매운맛을 말했을 때만 status로 읽고, 추천에 섞지 않는다.',
+    input: { id: { type: 'integer', minimum: 1, description: '이 글감 하나만 본다. 다른 조건은 쓰지 않는다' }, starred: { type: 'boolean', description: 'true면 찜한 글감만' }, status: { type: 'string', enum: ['대기', '사용함', '보류', '매운맛'], default: '대기' }, limit: whole(200, 50), topic: text,
       cursor: { ...text, description: 'next_cursor 값. status, topic, starred는 같은 값으로 보낸다.' } },
     run: async ({ S }, a) => {
       const row = (i, body) => ({ id: i.id, 제목: i.title, 본문: body, 소재: i.topic, 올릴날: i.due, 메모: i.reason, 찜: !!S.ideaStars?.[i.id] });
@@ -155,18 +155,19 @@ const TOOLS = {
   save_idea: {
     title: '글감 담기', about: '사용자가 마음에 들어 한 글감이나 초안을 사이트의 글감 목록에 담는다. 쓰레드에 올라가지는 않는다. 담기 전에 사용자에게 먼저 보여 준다.', writes: true,
     input: { title: { ...text, description: '짧은 제목' }, body: { ...text, description: `초안 본문. ${LIMIT}자까지` }, topic: { ...text, description: 'get_status가 준 소재목록 가운데 하나' }, due: { ...text, description: '올릴 날. 2027-01-05처럼 적는다' }, hour: { type: 'integer', minimum: 0, maximum: 23, description: '올릴 시각' }, reason: { ...text, description: '이 글감을 고른 근거 한두 문장' },
-      reply_ids: { type: 'array', items: text, maxItems: 30, description: '내 댓글에서 찾은 글감이면 근거가 된 댓글의 id. 적어 두면 다음 발굴에서 같은 댓글을 빼 준다' }, format: { ...text, description: '어울리는 형식. 썰, 드립, 정보, 공감, 연재처럼 짧게' }, starred: { type: 'boolean', default: false, description: '사용자가 찜까지 해 달라고 했을 때만 true' } }, need: ['title'],
+      reply_ids: { type: 'array', items: text, maxItems: 30, description: '내 댓글에서 찾은 글감이면 근거가 된 댓글의 id. 적어 두면 다음 발굴에서 같은 댓글을 빼 준다' }, format: { ...text, description: '어울리는 형식. 썰, 드립, 정보, 공감, 연재처럼 짧게' }, starred: { type: 'boolean', default: false, description: '사용자가 찜까지 해 달라고 했을 때만 true' }, spicy: { type: 'boolean', default: false, description: '매운맛에 따로 담으면 true. 평소 목록과 추천에 나오지 않는다' } }, need: ['title'],
     run: async ({ db, now }, a) => {
       if ([...String(a.body ?? '')].length > LIMIT) throw new Bad(`본문이 ${LIMIT}자를 넘습니다. 줄여서 다시 담아 주세요.`);
-      await act(db, 'idea', { title: a.title, body: a.body, topic: a.topic, due: a.due, hour: a.hour, reason: a.reason, reply_ids: a.reply_ids, format: a.format, source: '내 AI' }, now);
+      if (a.spicy === true && a.starred === true) throw new Bad('매운맛에 담는 글감은 찜할 수 없습니다. 하나만 골라 주세요.');
+      await act(db, 'idea', { title: a.title, body: a.body, topic: a.topic, due: a.due, hour: a.hour, reason: a.reason, reply_ids: a.reply_ids, format: a.format, source: '내 AI', status: a.spicy === true ? '매운맛' : '대기' }, now);
       const id = await db.prepare("SELECT id FROM ideas WHERE source='내 AI' AND created=? ORDER BY id DESC LIMIT 1").bind(now).first('id');
       if (a.starred === true) await act(db, 'idea-star', { id, starred: true }, now);
-      return { 결과: a.starred === true ? '글감 목록에 담고 찜했습니다.' : '글감 목록에 담았습니다.', id };
+      return { 결과: a.spicy === true ? '매운맛에 담았습니다. 평소 목록과 추천에는 나오지 않습니다.' : a.starred === true ? '글감 목록에 담고 찜했습니다.' : '글감 목록에 담았습니다.', id };
     },
   },
   update_idea: {
-    title: '글감 고치기', about: '담아 둔 글감에서 보낸 칸만 바꾼다. 상태를 사용함이나 보류로 넘기거나 대기로 되돌릴 수도 있다. 사용자가 고치자고 한 글감에만 쓴다. 본문은 통째로 바뀌므로 list_ideas에 id를 넣어 끝까지 읽고 고친 본문 전체를 보낸다. 고치기 전 내용을 함께 돌려준다. 쓰레드에 올라간 글은 바뀌지 않는다.', writes: true, overwrites: true,
-    input: { id: { type: 'integer', minimum: 1, description: 'list_ideas가 준 글감 id' }, title: { ...text, description: '짧은 제목' }, body: { ...text, description: `고친 본문 전체. ${LIMIT}자까지` }, topic: { ...text, description: 'get_status가 준 소재목록 가운데 하나' }, status: { type: 'string', enum: ['대기', '사용함', '보류'] }, due: { ...text, description: '올릴 날. 2027-01-05처럼 적는다. 빈칸이면 지운다' }, hour: { type: 'integer', minimum: 0, maximum: 23, description: '올릴 시각' }, reason: { ...text, description: '메모' } }, need: ['id'],
+    title: '글감 고치기', about: '담아 둔 글감에서 보낸 칸만 바꾼다. 상태를 사용함, 보류, 매운맛으로 넘기거나 대기로 되돌릴 수도 있다. 매운맛에서 빼는 것은 사용자가 말했을 때만 한다. 사용자가 고치자고 한 글감에만 쓴다. 본문은 통째로 바뀌므로 list_ideas에 id를 넣어 끝까지 읽고 고친 본문 전체를 보낸다. 고치기 전 내용을 함께 돌려준다. 쓰레드에 올라간 글은 바뀌지 않는다.', writes: true, overwrites: true,
+    input: { id: { type: 'integer', minimum: 1, description: 'list_ideas가 준 글감 id' }, title: { ...text, description: '짧은 제목' }, body: { ...text, description: `고친 본문 전체. ${LIMIT}자까지` }, topic: { ...text, description: 'get_status가 준 소재목록 가운데 하나' }, status: { type: 'string', enum: ['대기', '사용함', '보류', '매운맛'] }, due: { ...text, description: '올릴 날. 2027-01-05처럼 적는다. 빈칸이면 지운다' }, hour: { type: 'integer', minimum: 0, maximum: 23, description: '올릴 시각' }, reason: { ...text, description: '메모' } }, need: ['id'],
     run: async ({ db, now }, a) => {
       if ([...String(a.body ?? '')].length > LIMIT) throw new Bad(`본문이 ${LIMIT}자를 넘습니다. 줄여서 다시 보내 주세요.`);
       const read = () => db.prepare('SELECT title 제목, body 본문, topic 소재, status 상태, due 올릴날, reason 메모 FROM ideas WHERE id=?').bind(Number(a.id)).first();

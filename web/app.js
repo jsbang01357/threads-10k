@@ -302,8 +302,16 @@ function star(i) {
     });
   }, { class: 'idea-star', 'data-star': i.id, title, 'aria-label': title + ' · ' + i.title, 'aria-pressed': String(on) });
 }
+const isSpicy = i => i.status === '매운맛';
+/** 매운맛에 떼어 둔 글감의 붉은 별. 누르면 묻고 나서 대기로 되돌린다. */
+function red(i) {
+  if (!S.web || !isSpicy(i)) return null;
+  return button('★', '', e => confirm(_`"${line(i.title, 40)}" 글감을 매운맛에서 뺄까요? 평소 목록과 추천에 다시 나옵니다.`)
+    && send('idea-edit', { id: i.id, status: '대기' }, _('매운맛에서 뺐습니다.'), e.currentTarget),
+  { class: 'idea-star idea-star--spicy', title: _('매운맛에서 빼기'), 'aria-label': _('매운맛에서 빼기') + ' · ' + i.title, 'aria-pressed': 'true' });
+}
 function ideaFold(key, i, title) {
-  return h('div', {class:'idea-row'}, star(i), fold(key + i.id, title, draft(i)));
+  return h('div', {class:'idea-row'}, star(i) || red(i), fold(key + i.id, title, draft(i)));
 }
 const memoOf = i => (i.reason || '').replace(/^\d+시( · |$)/, '');
 /** 쓰레드 글쓰기 창을 글이 채워진 채로 연다. 올리는 단추는 직접 누른다. */
@@ -344,9 +352,11 @@ function draft(i) {
     i.body ? h('p', { class: 'pre draft' }, i.body) : empty(_('본문이 비어 있습니다. 고치기에서 적어 주세요.')),
     blanks && callout('warn', _('대괄호 안을 확인하고 올려 주세요'), blanks.join(' ')),
     i.body && checkup(i),
-    h('div', { class: 'j-actions' },
+    // 매운맛은 실수로 올라가지 않게 올리는 단추를 두지 않는다
+    isSpicy(i) ? h('div', { class: 'j-actions' }, i.body && copy(i.body), button(_('고치기'), 'ghost', () => editIdea(i)), S.web && button(_('지우기'), 'ghost', e => removeIdea(i, e.currentTarget))) : h('div', { class: 'j-actions' },
       i.body && ext(compose(i), future ? _('쓰레드에서 예약하기') : _('쓰레드에서 올리기'), 'j-btn j-btn--sm'), i.body && copy(i.body), i.body && button(_('이미지 카드'), 'secondary', () => dialog(_('공유 미리보기'), cardTools(k => Cards.draftCard(i.body, k, LANG === 'en'), i.body))),
       button(future ? _('예약했음') : _('올렸음'), 'secondary', e => send('idea', { ...i, status: '사용함', due: future ? i.due : S.overview.today }, future ? _('예약한 글로 옮겼습니다.') : _('올린 글로 옮겼습니다.'), e.currentTarget)),
+      S.web && button(_('매운맛으로'), 'ghost', e => send('idea-edit', { id: i.id, status: '매운맛' }, _('매운맛으로 옮겼습니다.'), e.currentTarget)),
       button(_('고치기'), 'ghost', () => editIdea(i)),
       S.web && button(_('지우기'), 'ghost', e => removeIdea(i, e.currentTarget)))];
 }
@@ -367,7 +377,7 @@ function editIdea(i) {
   const f = form(_('저장'), async (v, b) => await send('idea', { id: i.id, ...v }, _('저장했습니다.'), b) && d.close(),
     field(_('제목'), 'title', { value: i.title, required: true }), field(_('본문'), 'body', { area: true, value: i.body, rows: 9, oninput: () => { clearTimeout(wait); wait = setTimeout(look, 400); } }), out,
     !S.ideasManual && h('div', { class: 'j-form__row' }, field(_('올릴 날'), 'due', { type: 'date', value: i.due || '' }), field(_('시각'), 'hour', { type: 'number', min: 0, max: 23, value: hourOf(i) ? A.slot(i) : '', placeholder: '16' })),
-    h('div', { class: 'j-form__row' }, field(_('주제'), 'topic', { options: i.topic && !S.topics.includes(i.topic) ? [...S.topics, i.topic] : S.topics, value: i.topic }), field(_('상태'), 'status', { options: ['대기', '사용함', '보류'], value: i.status || _('대기') })));
+    h('div', { class: 'j-form__row' }, field(_('주제'), 'topic', { options: i.topic && !S.topics.includes(i.topic) ? [...S.topics, i.topic] : S.topics, value: i.topic }), field(_('상태'), 'status', { options: ['대기', '사용함', '보류', S.web && '매운맛'].filter(Boolean), value: i.status || _('대기') })));
   if (S.web && i.id) f.querySelector('.j-actions').append(button(_('이 글감 지우기'), 'danger', async e => { if (await removeIdea(i, e.currentTarget)) d.close(); }, { style: 'margin-left:auto' }));
   const d = dialog(i.id ? _('글감 고치기') : _('글감 쓰기'), f);
   look();
@@ -450,7 +460,7 @@ function turnIntoPost(r) {
     photo.replaceChildren();
     clearTimeout(timer);
     timer = setTimeout(()=>{
-      const match = S.ideas.find(i => i.body && C.alike(i.body,text)>.72);
+      const match = S.ideas.find(i => i.body && !isSpicy(i) && C.alike(i.body,text)>.72);
       out.replaceChildren(...[match && empty(_`닮은 글감 · ${line(match.title,50)}`),text && checked(text)].filter(Boolean));
     },280);
   }
@@ -856,7 +866,9 @@ const VIEWS = {
     const alive = new Set(S.ideas.map(i => i.id));
     for (const id of [...ideaSelected]) if (!alive.has(id)) ideaSelected.delete(id);
     if (!S.ideas.length) ideaPick = false;
-    const { options, current, list, total } = A.filterIdeas(S.ideas, S.topics, ideaTopic, ideaQuery);
+    const { options, current, list: found, total } = A.filterIdeas(S.ideas, S.topics, ideaTopic, ideaQuery);
+    // 매운맛은 접힌 칸에만 둔다. 개수, 모두 선택, 다른 목록에는 넣지 않는다.
+    const list = found.filter(i => !isSpicy(i)), spicy = found.filter(isSpicy);
     ideaTopic = current;
     const topic = S.topics.includes(current) ? current : null;
     const filtered = current !== '' || !!ideaQuery;
@@ -898,7 +910,7 @@ const VIEWS = {
         S.ideas.length > 0 && button(ideaPick ? _('선택 끝내기') : _('선택 정리'), 'secondary', () => { ideaPick = !ideaPick; if (!ideaPick) ideaSelected.clear(); render(); }),
         button(_('새 글 쓰기'), '', () => editIdea({ title: '', body: '', topic }))),
       panel(_('글감 찾기'), filtered ? _`대기 ${wait.length}개 · 전체 ${list.length}개` : _('주제 옆 숫자는 대기 중인 글감 수입니다'), filters,
-        !list.length && empty(_('조건에 맞는 글감이 없습니다.'))),
+        !found.length && empty(_('조건에 맞는 글감이 없습니다.'))),
       S.web && ideaPick && panel(null, null, h('div', { class: 'idea-bar' },
         h('strong', {}, _`선택 ${ideaSelected.size}개`),
         h('div', { class: 'j-actions' },
@@ -911,6 +923,9 @@ const VIEWS = {
           button(_('끝내기'), 'ghost', () => { ideaPick = false; ideaSelected.clear(); render(); })))),
       S.web && (picks.length || !filtered) && panel(_('찜한 글감'), _`${picks.length}개`,
         picks.length ? h('ul', {class:'list tight'}, picks.map(item)) : empty(_('글감 옆의 별을 누르면 여기에 모입니다.'))),
+      S.web && (spicy.length || !filtered) && fold('spicy', [h('span', { class: 'spicy-mark', 'aria-hidden': 'true' }, '★ '), _`매운맛 ${spicy.length}개`],
+        h('p', { class: 'muted' }, _('평소 목록과 오늘의 추천에 나오지 않습니다. 글감을 펼쳐 "매운맛으로"를 누르면 여기로 옮기고, 붉은 별을 누르면 되돌립니다.')),
+        spicy.length > 0 && h('ul', { class: 'list tight' }, spicy.map(item))),
       S.web && fold('idea-jot', topic ? _`${_(topic)}에 메모 추가` : _('글감 메모 추가'), jot(topic)),
       !S.ideasManual && (dated.length > 0 || !filtered) && panel(_('올릴 글'), _`${dated.length}개`, dated.length ? some('dated', dated, 14, item, 'list tight') : empty(_('날짜를 정한 글이 없습니다.'))),
       (loose.length > 0 || !filtered) && panel(S.ideasManual ? _('대기 글감') : _('날짜 없는 글감'), _`${loose.length}개`, loose.length ? h('ul', {class:'list tight'}, loose.map(item)) : empty(_('없습니다.'))),

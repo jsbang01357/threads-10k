@@ -64,6 +64,9 @@ async function origin(db, v) {
 /** 메모 앞에 적힌 '16시'만 바꾼다 */
 const timed = (reason, hour) => [hour != null && hour + '시', (reason || '').replace(/^\d+시( · )?/, '')].filter(Boolean).join(' · ') || null;
 
+/** 매운맛은 따로 떼어 둔 글감이다. 목록과 추천은 '대기'만 고르므로 여기 있는 글감은 섞이지 않는다. */
+const STATUS = ['대기', '사용함', '보류', '매운맛'];
+
 export async function act(db, name, d, now) {
   const run = async (sql, ...args) => {
     const { meta } = await db.prepare(sql).bind(...args).run();
@@ -116,12 +119,12 @@ export async function act(db, name, d, now) {
       if (hour > 23) throw new Bad('올릴 시각을 확인해 주세요.');
       if (!d.id) {
         const from = await origin(db, d.reply_ids), format = text(d.format, 40);
-        const made = db.prepare('INSERT INTO ideas(title,body,topic,due,reason,source,created) VALUES(?,?,?,?,?,?,?)').bind(title, body, kind, due, timed(text(d.reason, 500), hour), text(d.source, 40) || '직접', now);
+        const made = db.prepare('INSERT INTO ideas(title,body,topic,due,reason,source,created,status) VALUES(?,?,?,?,?,?,?,?)').bind(title, body, kind, due, timed(text(d.reason, 500), hour), text(d.source, 40) || '직접', now, d.status === '매운맛' ? '매운맛' : '대기');
         // 글감과 근거를 함께 담거나 둘 다 담지 않는다
         await db.batch(from.length || format ? [made, db.prepare('INSERT INTO mined(idea_id,reply_ids,format) SELECT MAX(id),?,? FROM ideas').bind(JSON.stringify(from), format)] : [made]);
         return ['ideas', 'mined'];
       }
-      const id = number(d.id), status = choice(d.status, ['대기', '사용함', '보류']) || '대기';
+      const id = number(d.id), status = choice(d.status, STATUS) || '대기';
       const reason = await db.prepare('SELECT reason FROM ideas WHERE id=?').bind(id).first('reason');
       await run(`UPDATE ideas SET title=?, body=?, topic=?, due=?, status=?, reason=?, post_id=CASE ?5 WHEN '사용함' THEN post_id END WHERE id=?`,
         title, body, kind, due, status, 'hour' in d ? timed(reason, hour) : reason ?? null, id);
@@ -142,7 +145,7 @@ export async function act(db, name, d, now) {
         set.reason = timed('reason' in d ? text(d.reason, 500) : old.reason, hour);
       }
       if ('status' in d) {
-        set.status = choice(required(d.status), ['대기', '사용함', '보류']);
+        set.status = choice(required(d.status), STATUS);
         if (set.status !== '사용함') set.post_id = null;
         if (manual && set.status !== old.status) set.due = set.status === '사용함' ? dayOf(now) : null;
       }
