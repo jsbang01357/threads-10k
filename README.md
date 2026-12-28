@@ -20,7 +20,7 @@ Automatically collects your Threads posts, hourly insights, and full reply histo
 <img src="docs/grass.png" width="520" alt="GitHub README Threads activity graph SVG generated from synthetic data">
 </p>
 
-*Screenshots show the real app with fictional data. The whole app works in English and Korean: it follows your browser language, and you can switch in Settings. Try the [live demo](https://threads.jisong.dev/demo?lang=en) without signing in. App v4.3, npm SDK v3.0.0, see [UPDATES.md](UPDATES.md).*
+*Screenshots show the real app with fictional data. The whole app works in English and Korean: it follows your browser language, and you can switch in Settings. Try the [live demo](https://threads.jisong.dev/demo?lang=en) without signing in. App v4.4, npm SDK v3.0.0, see [UPDATES.md](UPDATES.md).*
 
 ---
 

@@ -314,6 +314,26 @@ test('AI가 부르는 도구는 그 사람의 기록만 읽고, 글감만 담는
   const long = '나'.repeat(400), made = said(await use(b, 'save_idea', { title: '바로 찜', body: long, starred: true }));
   assert.deepEqual(said(await use(b, 'list_ideas', { starred: true })).글감.map(i => i.id), [made.id]);
   assert.equal(said(await use(b, 'list_ideas', { id: made.id })).글감[0].본문, long);
+  // 매운맛은 말해야만 나온다
+  const hot = said(await use(b, 'save_idea', { title: '붉은 제목', body: '붉은 본문은 여기에만 있어야 합니다', spicy: true }));
+  assert.match((await use(b, 'save_idea', { title: '둘 다', spicy: true, starred: true })).data.result.content[0].text, /찜할 수 없습니다/);
+  assert.equal(said(await use(b, 'star_idea', { id: made.id })).결과, '찜했습니다.');
+  assert.match((await use(b, 'star_idea', { id: hot.id })).data.result.content[0].text, /대기 중인 글감이 아닙니다/);
+  for (const [name, args] of [['list_ideas', {}], ['list_ideas', { status: '보류' }], ['list_ideas', { starred: true }], ['get_today_plan', {}], ['get_status', {}], ['find_reply_idea_candidates', {}]])
+    assert.doesNotMatch((await use(b, name, args)).text, /붉은 제목|붉은 본문/, name);
+  const same = (await use(b, 'check_idea_overlap', { texts: ['붉은 본문은 여기에만 있어야 합니다'] })).text;  // 물어본 글은 그대로 돌아온다
+  assert.match(same, /매운맛 글감/);
+  assert.doesNotMatch(same, /붉은 제목/);
+  assert.deepEqual(said(await use(b, 'list_ideas', { status: '매운맛' })).글감.map(i => i.id), [hot.id]);
+  // 로그인하지 않은 사람과 다른 사람에게는 보이지 않는다
+  for (const path of ['/api/data', '/api/export', '/api/replies', '/api/report', '/api/account']) assert.equal((await call(env, path)).status, 401, path);
+  assert.doesNotMatch((await call(env, '/api/public-trends')).text, /붉은/);
+  assert.doesNotMatch((await call(env, '/api/data', undefined, { cookie: owner })).text, /붉은/);
+  assert.match((await call(env, '/api/data', undefined, { cookie: kim.cookie })).text, /붉은 본문/);
+  assert.equal((await call(env, '/api/idea-edit', { id: hot.id, status: '대기' })).status, 401);
+  assert.doesNotMatch((await use(a, 'list_ideas', { status: '매운맛' })).text, /붉은/);
+  await edit({ id: hot.id, status: '대기' });
+  assert.ok(said(await use(b, 'list_ideas')).글감.some(i => i.id === hot.id));
   assert.match((await use(b, 'save_idea', { title: '가', topic: '없는 소재' })).data.result.content[0].text, /선택할 수 없는/);
   assert.equal((await use(b, 'publish', {})).data.error.code, -32602);
 });
