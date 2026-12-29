@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { NOW, D, H, setup, enter, call } from './kit.mjs';
 import { build, dayOf } from '../web/analytics.mjs';
 import { guide } from '../web/coach.mjs';
-import { followUp, pick, replyPlan, review, topics, words } from '../web/growth.mjs';
+import { followUp, pick, posted, replyPlan, review, topics, words } from '../web/growth.mjs';
 import { account } from '../web/demo.mjs';
 import { tool } from '../hosted/tools.mjs';
 
@@ -21,6 +21,13 @@ test('소재 성적으로 오늘 글을 고르고, 날짜가 지나면 틀리는
   // 이미 올린 글과 같으면 권하지 않는다
   assert.equal(pick(made(d => { d.ideas = [{ ...d.ideas[0], body: d.posts.at(-1).text }]; })).list.length, 0);
   assert.equal(pick(made(d => { d.config.mute = ['고양이']; })).list.some(x => x.idea.id === 1), false);
+});
+test('글감 없이 올린 글은 사용함에 한 번만 나온다', () => {
+  const S = made(d => { const [a, b, c] = d.posts; d.ideas = [{ ...d.ideas[0], id: 1, status: '사용함', post_id: a.id }, { ...d.ideas[0], id: 2, status: '사용함', post_id: null, body: b.text }, { ...d.ideas[0], id: 3, status: '대기', body: c.text, post_id: null }]; });
+  const [a, b, c] = account(false, NOW).posts, out = posted(S), ids = out.map(i => i.post_id);
+  assert.ok(!ids.includes(a.id) && !ids.includes(b.id) && ids.includes(c.id));
+  assert.equal(ids.length, new Set(ids).size);
+  assert.ok(out.every(i => i.id === null && i.status === '사용함' && /^\d{4}-\d\d-\d\d$/.test(i.due)));
 });
 test('퍼지는 글에는 질문을 먼저 놓고, 없으면 아무것도 주지 않는다', () => {
   const f = followUp(made());

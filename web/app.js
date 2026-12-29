@@ -867,16 +867,16 @@ const VIEWS = {
     const alive = new Set(S.ideas.map(i => i.id));
     for (const id of [...ideaSelected]) if (!alive.has(id)) ideaSelected.delete(id);
     if (!S.ideas.length) ideaPick = false;
-    const { options, current, list: found, total } = A.filterIdeas(S.ideas, S.topics, ideaTopic, ideaQuery);
+    const { options, current, list: found, total } = A.filterIdeas([...S.ideas, ...G.posted(S)], S.topics, ideaTopic, ideaQuery);
     // 매운맛은 자기 칸에만 둔다. 개수, 모두 선택, 다른 목록에는 넣지 않는다.
-    const list = found.filter(i => !isSpicy(i)), spicy = found.filter(isSpicy);
+    const list = found.filter(i => !isSpicy(i)), spicy = found.filter(isSpicy), own = list.filter(i => i.id);  // id가 없는 줄은 글감 없이 올린 글이라 고르거나 지우지 않는다
     ideaTopic = current;
     const topic = S.topics.includes(current) ? current : null;
     const filtered = current !== '' || !!ideaQuery;
     const wait = list.filter(i => i.status === '대기'), picks = favorites(wait), other = wait.filter(i => !starred(i));
     const dated = other.filter(i => i.due), loose = S.ideasManual ? other : other.filter(i => !i.due), held = list.filter(i => i.status === '보류');
     const used = list.filter(i => i.status === '사용함').sort((a, b) => (b.due || '').localeCompare(a.due || '')), byId = new Map(S.posts.map(p => [p.id, p]));
-    const pickWrap = (i, content, plain = false) => S.web && ideaPick
+    const pickWrap = (i, content, plain = false) => S.web && ideaPick && i.id
       ? h('div', { class: 'idea-pick-row' },
         h('input', { type: 'checkbox', class: 'idea-check' + (plain ? ' idea-check--plain' : ''), checked: ideaSelected.has(i.id), 'aria-label': _`${i.title} 선택`,
           onchange: e => { if (e.target.checked) ideaSelected.add(i.id); else ideaSelected.delete(i.id); render(); } }),
@@ -886,8 +886,8 @@ const VIEWS = {
     const old = i => {
       const p = byId.get(i.post_id);
       return h('li', {}, pickWrap(i, [
-        h('div', { class: 'row between' }, h('span', {}, badge(_(i.topic || '미분류')), ' ', p ? h('button', { class: 'link', onclick: () => detail(p) }, label(i)) : label(i)), h('span', { class: 'muted' }, p ? _`조회 ${n(p.now.views)}${p.fans > 0 ? _` · 팔로워 약 ${n(Math.round(p.fans))}` : ''}` : i.due > S.overview.today ? _('예약') : i.views != null ? _`조회 ${n(i.views)}` : '')),
-        (!p || S.web) && h('div', { class: 'j-actions' }, !p && button(_('되돌리기'), 'ghost', e => send('idea', { ...i, status: '대기' }, _('대기로 되돌렸습니다.'), e.currentTarget)), S.web && button(_('지우기'), 'ghost', e => removeIdea(i, e.currentTarget)))
+        h('div', { class: 'row between' }, h('span', {}, badge(_(i.topic || '미분류')), ' ', p ? h('button', { class: 'link', onclick: () => detail(p) }, i.id ? label(i) : [md(i.due), line(i.title, 60)].join(' ')) : label(i)), h('span', { class: 'muted' }, p ? _`조회 ${n(p.now.views)}${p.fans > 0 ? _` · 팔로워 약 ${n(Math.round(p.fans))}` : ''}` : i.due > S.overview.today ? _('예약') : i.views != null ? _`조회 ${n(i.views)}` : '')),
+        i.id && (!p || S.web) && h('div', { class: 'j-actions' }, !p && button(_('되돌리기'), 'ghost', e => send('idea', { ...i, status: '대기' }, _('대기로 되돌렸습니다.'), e.currentTarget)), S.web && button(_('지우기'), 'ghost', e => removeIdea(i, e.currentTarget)))
       ], true));
     };
     const show = id => { render(); $(id).focus({ preventScroll: true }); };
@@ -905,7 +905,7 @@ const VIEWS = {
         onsearch: e => { if (ideaQuery && !e.target.value) { ideaQuery = ''; show('#idea-query'); } } })),
       h('button', { class: 'j-btn j-btn--secondary' }, _('찾기')),
       filtered && button(_('초기화'), 'ghost', () => { ideaTopic = ideaQuery = ''; show('#idea-topic'); }));
-    const allShownSelected = list.length > 0 && list.every(i => ideaSelected.has(i.id));
+    const allShownSelected = own.length > 0 && own.every(i => ideaSelected.has(i.id));
     return page(_('글감'), _`대기 ${total}개${S.agenda.until ? _` · ${md(S.agenda.until)}까지 올릴 수 있습니다` : ''}`,
       S.web && h('div', { class: 'j-actions' },
         S.ideas.length > 0 && button(ideaPick ? _('선택 끝내기') : _('선택 정리'), 'secondary', () => { ideaPick = !ideaPick; if (!ideaPick) ideaSelected.clear(); render(); }),
@@ -915,9 +915,9 @@ const VIEWS = {
       S.web && ideaPick && panel(null, null, h('div', { class: 'idea-bar' },
         h('strong', {}, _`선택 ${ideaSelected.size}개`),
         h('div', { class: 'j-actions' },
-          list.length > 0 && button(allShownSelected ? _('선택 해제') : _('보이는 글감 모두 선택'), 'secondary', () => {
-            if (allShownSelected) for (const i of list) ideaSelected.delete(i.id);
-            else for (const i of list) ideaSelected.add(i.id);
+          own.length > 0 && button(allShownSelected ? _('선택 해제') : _('보이는 글감 모두 선택'), 'secondary', () => {
+            if (allShownSelected) for (const i of own) ideaSelected.delete(i.id);
+            else for (const i of own) ideaSelected.add(i.id);
             render();
           }),
           button(_`선택한 ${ideaSelected.size}개 지우기`, 'danger', e => removeIdeas([...ideaSelected], _('선택한 글감'), e.currentTarget), { disabled: !ideaSelected.size }),
@@ -931,7 +931,7 @@ const VIEWS = {
       (loose.length > 0 || !filtered) && panel(S.ideasManual ? _('대기 글감') : _('날짜 없는 글감'), _`${loose.length}개`, loose.length ? h('ul', {class:'list tight'}, loose.map(item)) : empty(_('없습니다.'))),
       !filtered && S.classics.length > 0 && panel(_('다시 써 볼 옛 글'), _('두 달이 지난 글 중 팔로워를 많이 데려온 글'), h('ul', { class: 'list' }, S.classics.map(p => h('li', {}, h('button', { class: 'link clip', onclick: () => detail(p) }, line(p.text, 90)),
         h('div', { class: 'row' }, h('span', { class: 'muted' }, _`${md(A.dayOf(p.ts))} · 조회 ${n(p.now.views)} · 팔로워 약 ${n(Math.round(p.fans))}`), keep(p.text.split('\n')[0], p.text, '옛 글', _`${md(A.dayOf(p.ts))}에 조회 ${n(p.now.views)}회, 팔로워 약 ${n(Math.round(p.fans))}명. 그대로 올리지 말고 뒷이야기나 다른 장면으로`))))), h('p', { class: 'muted' }, _('그때 못 본 사람이 더 많습니다. 같은 문장 대신 뒷이야기로 다시 쓰는 편이 좋습니다.'))),
-      used.length > 0 && panel(_('올린 글감'), _`${used.length}개`, some('used', used, 10, old, 'list tight')),
+      used.length > 0 && panel(_('사용함'), _`${used.length}개`, some('used', used, 10, old, 'list tight')),
       held.length > 0 && fold('held', _`보류한 글감 ${held.length}개`,
         S.web && h('div', { class: 'j-actions' }, button(_`보류한 글감 ${held.length}개 모두 지우기`, 'danger', e => removeIdeas(held.map(i => i.id), _('보류한 글감'), e.currentTarget))),
         h('ul', { class: 'list tight' }, held.map(item))));

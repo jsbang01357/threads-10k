@@ -25,6 +25,14 @@ const TIMED = /합격|발표|오늘|내일|모레|어제|이번 주|다음 주|�
 const usable = (S, i) => i.status === '대기' && i.body && !/\[[^\]\n]*\]/.test(i.body) && [...i.body].length <= LIMIT && !(S.config.mute || []).some(w => w && i.body.includes(w));
 const free = (S, i) => i.due === S.overview.today || !TIMED.test([i.title, i.body, i.reason].join('\n'));
 
+/** 글감 없이 올린 글을 사용함 칸에 함께 보여 줄 때 쓰는 줄. 이미 사용함에 있는 글은 뺀다. 저장하지 않으므로 지운 글감이 되살아나거나 글이 두 번 담기지 않는다. */
+export function posted(S) {
+  const linked = new Set(S.ideas.map(i => i.post_id).filter(Boolean)), loose = S.ideas.filter(i => i.status === '사용함' && !i.post_id && i.body).map(i => ({ i, bag: bag(i.body) }));
+  const day = p => dayOf(p.ts);
+  return S.posts.filter(p => !linked.has(p.id) && !(p.text && loose.some(x => near(x.bag, bag(p.text)).same > .75)))
+    .map(p => ({ id: null, title: (p.text || '').split('\n').find(t => t.trim())?.trim() || '', body: p.text || '', topic: p.topic ?? null, source: '쓰레드', status: '사용함', due: day(p), post_id: p.id, reason: null }));
+}
+
 /** 오늘 올릴 글. 앞에 있는 것이 추천이고 나머지는 바꿔 볼 후보다. 소재는 서로 다르다. */
 export function pick(S, most = 4) {
   const { today } = S.overview, table = topics(S), last = new Set(S.posts.filter(p => !p.is_quote).slice(0, 2).map(p => topicOf(S, p)));
