@@ -101,15 +101,16 @@ export async function act(db, name, d, now) {
     case 'insight':  // 앱의 글 통계에만 있는 숫자
       await run('UPDATE posts SET visits=?, follows=? WHERE id=?', number(d.visits), number(d.follows), required(d.id));
       return ['posts'];
-    case 'idea-star': {
-      const id = number(d.id);
-      if (!id || typeof d.starred !== 'boolean') throw new Bad('찜할 글감을 확인해 주세요.');
-      // 한 글의 별만 바꾼다. 다른 기기에서 고친 원고나 다른 글의 별은 보존한다.
-      const patch = JSON.stringify({ [id]: d.starred ? Date.now() : null });
-      const { meta } = await db.prepare(`INSERT INTO settings(key,value)
-        SELECT 'idea_stars',json_patch('{}',?) FROM ideas WHERE id=? AND status='대기'
-        ON CONFLICT(key) DO UPDATE SET value=json_patch(settings.value,?)`).bind(patch, id, patch).run();
-      if (!meta.changes) throw new Bad('대기 중인 글감이 아닙니다. 새로고침해 주세요.', 404);
+    case 'idea-star': {  // 노란별(찜)은 양수, 초록별(가능성 있음)은 음수로 단 시각을 적는다. 한 글감에 별은 하나다.
+      const raw = 'ids' in d ? d.ids : [d.id];
+      if (!Array.isArray(raw) || !raw.length || raw.length > 200 || typeof d.starred !== 'boolean') throw new Bad('찜할 글감을 확인해 주세요.');
+      const ids = raw.map(number), green = choice(d.color, ['yellow', 'green']) === 'green';
+      if (!ids.every(Boolean)) throw new Bad('찜할 글감을 확인해 주세요.');
+      const { results } = await db.prepare("SELECT id FROM ideas WHERE status='대기' AND id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all();
+      if (!results.length) throw new Bad('대기 중인 글감이 아닙니다. 새로고침해 주세요.', 404);
+      // 보낸 글감의 별만 바꾼다. 다른 기기에서 고친 원고나 다른 글의 별은 보존한다.
+      const patch = JSON.stringify(Object.fromEntries(results.map(r => [r.id, d.starred ? Date.now() * (green ? -1 : 1) : null])));
+      await run("INSERT INTO settings(key,value) VALUES('idea_stars',json_patch('{}',?1)) ON CONFLICT(key) DO UPDATE SET value=json_patch(settings.value,?1)", patch);
       return ['idea_stars'];
     }
     case 'idea': {

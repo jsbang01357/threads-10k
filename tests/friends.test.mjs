@@ -314,6 +314,11 @@ test('AI가 부르는 도구는 그 사람의 기록만 읽고, 글감만 담는
   const long = '나'.repeat(400), made = said(await use(b, 'save_idea', { title: '바로 찜', body: long, starred: true }));
   assert.deepEqual(said(await use(b, 'list_ideas', { starred: true })).글감.map(i => i.id), [made.id]);
   assert.equal(said(await use(b, 'list_ideas', { id: made.id })).글감[0].본문, long);
+  // 초록별은 찜과 따로 센다
+  const hope = said(await use(b, 'save_idea', { title: '가능성', body: '초록 본문' })), ids = async a => said(await use(b, 'list_ideas', a)).글감.map(i => i.id);
+  assert.deepEqual(await star({ ids: [hope.id, 9999], color: 'green' }), { 결과: '초록별을 달았습니다.', 바꾼수: 1, 대기가_아니라_건너뛴_id: [9999] });
+  assert.deepEqual([await ids({ star: 'green' }), await ids({ star: 'yellow' }), await ids({ starred: true })], [[hope.id], [made.id], [made.id]]);
+  assert.ok(!(await ids({ star: 'none' })).some(i => [hope.id, made.id].includes(i)));
   // 매운맛은 말해야만 나온다
   const hot = said(await use(b, 'save_idea', { title: '붉은 제목', body: '붉은 본문은 여기에만 있어야 합니다', spicy: true }));
   assert.match((await use(b, 'save_idea', { title: '둘 다', spicy: true, starred: true })).data.result.content[0].text, /찜할 수 없습니다/);

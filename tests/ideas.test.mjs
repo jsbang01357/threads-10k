@@ -40,6 +40,14 @@ test('찜은 대기 글감에만 저장되고 다른 별과 원고를 보존한�
   await star(1, false);
   const read = await call(env, '/api/data', undefined, { cookie });
   assert.deepEqual(Object.keys(read.data.ideaStars), ['2']);
+  const paint = d => call(env, '/api/idea-star', { starred: true, ...d }, { cookie });
+  assert.ok((await paint({ id: 2, color: 'green' })).data.ideaStars[2] < 0);  // 초록별이 노란별을 바꾼다
+  const both = (await paint({ ids: [1, 2, 3, 99], color: 'green' })).data.ideaStars;
+  assert.deepEqual(Object.keys(both), ['1', '2']);  // 대기가 아닌 글감은 건너뛴다
+  assert.ok((await paint({ id: 1, color: 'yellow' })).data.ideaStars[1] > 0);
+  assert.equal((await paint({ id: 1, color: 'blue' })).status, 400);
+  assert.equal((await paint({ ids: [] })).status, 400);
+  assert.equal((await paint({ ids: [1, 'x'] })).status, 400);
   assert.deepEqual(all(), before);
 });
 
