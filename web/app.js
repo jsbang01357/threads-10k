@@ -600,6 +600,8 @@ function spreading() {
     h('h3', { class: 'sub' }, _('이어 올리기')), f.ideas.map(i => ideaFold('follow', i, label(i))), !f.ideas.length && empty(_('소재가 이어지는 초안이 없습니다. 댓글에 답한 이야기를 한 편으로 적어 보세요.')),
     S.web && h('div', { class: 'j-actions' }, button(_('뒷이야기 글감으로'), 'secondary', e => send('idea', { title: line(_`뒷이야기: ${first}`, 40), body: '', topic: p.topic, source: '후속', reason: [_`평소의 ${p.boost}배로 퍼진 글의 후속`, ...f.asks.filter(C.asking).map(r => _`질문: ${line(r.text, 60)}`)].join(' · ') }, _('글감에 담았습니다.'), e.currentTarget))));
 }
+/** 막 올린 글 가운데 첫 1시간이 빨랐던 글 */
+const quick = () => S.early.list.length > 0 && panel(_('첫 1시간이 빠른 글'), null, h('ul', { class: 'list' }, S.early.list.map(p => h('li', {}, h('button', { class: 'link clip', onclick: () => detail(p) }, line(p.text, 90)), h('p', { class: 'muted' }, Say.early(S.early, p))))));
 let turn = 0;
 /** 오늘 올릴 글 하나. 마음에 들지 않으면 소재가 다른 후보로 바꾼다. */
 function choice(list) {
@@ -622,7 +624,9 @@ function todo() {
   const first = soon || (list.length ? null : now || due[0]), shown = first || list[turn % (list.length || 1)]?.idea, rest = due.filter(i => i !== shown), plan = G.replyPlan(S);
   const asks = waiting(), r = S.replied, went = r.today, each1 = went && Math.round(r.today_views / went);
   const step = (ok, title, ...kids) => h('li', { class: ok ? 'done' : null }, h('h3', {}, title), kids);
-  const each = i => ideaFold('today', i, label(i)), picks = favorites(S.ideas);
+  const each = i => ideaFold('today', i, label(i)), starred = favorites(S.ideas);
+  // 추천과 같은 순서로 세 개. 묵은 글이나 이미 올린 글과 같은 글감은 뒤로 간다
+  const best = list.filter(x => x.star === 'yellow').map(x => x.idea), picks = [...best, ...starred.filter(i => !best.includes(i))];
   return panel(_('오늘 할 일'), null, h('ol', { class: 'steps' },
     S.ideasManual ? step(false, _`찜한 글감 ${picks.length}개`, picks.slice(0, 3).map(each),
       h('a', {href:'#ideas'}, picks.length ? _('글감 전체 보기') : _('글감에서 별을 눌러 골라두기'))) :
@@ -653,7 +657,8 @@ function channels() {
   const { views, fans } = S.channels;
   return views && panel(_('어디서 왔나'), _('최근 7일'), legend([_('글'), POST, 'dot'], [_('답글'), REPLY, 'dot']), share(_('조회수'), views.posts, views.replies, _('회')), share(_('새 팔로워'), Math.max(0, fans.posts), Math.max(0, fans.replies), _('명')),
     fans.other >= 1 && h('p', { class: 'muted' }, _`이 밖에 ${n(fans.other)}명은 프로필이나 맞팔처럼 글로 설명되지 않는 사람입니다.`),
-    h('p', { class: 'muted' }, S.arrivals ? _('새 팔로워는 실제로 팔로우한 시각과 조회수로 나눈 추정입니다.') : _('새 팔로워는 늘어난 때와 조회수로 나눈 추정입니다. 설정에서 팔로우 기록을 넣으면 더 정확해집니다.')));
+    h('p', { class: 'muted' }, S.arrivals ? _('새 팔로워는 실제로 팔로우한 시각과 조회수로 나눈 추정입니다.') : _('새 팔로워는 늘어난 때와 조회수로 나눈 추정입니다. 설정에서 팔로우 기록을 넣으면 더 정확해집니다.')),
+    stale() > 0 && h('p', { class: 'muted' }, h('a', { href: '#settings' }, _`기록이 끝난 지 ${stale()}일 지났습니다. 팔로우 기록을 새로 넣으면 더 정확해집니다.`)));
 }
 
 /* ---------- 1만으로 가는 길 ---------- */
@@ -873,7 +878,7 @@ const VIEWS = {
       [S.sync?.at && _`${ago(S.sync.at)}에 받은 숫자`, o.events[0] && `${md(o.events[0][0])} ${o.events[0][1]}`].filter(Boolean).join(' · '),
       S.web && S.token && button(_('새로 받기'), 'secondary', e => send('sync', {}, _('새 숫자를 받았습니다.'), e.currentTarget)),
       alerts(), S.web && !S.token && connection(true),
-      welcome(), goal(o), S.posts.length > 0 && todo(), spreading(), new Date(o.today).getUTCDay() === 1 && reviewPanel(), dailyPanel(), nudges(), recent(),
+      welcome(), goal(o), S.posts.length > 0 && todo(), quick(), spreading(), new Date(o.today).getUTCDay() === 1 && reviewPanel(), dailyPanel(), nudges(), recent(),
       S.web && S.token && panel(_('계정 분석'),S.sync?.at?_`${ago(S.sync.at)} 수집`:_('첫 수집 대기'),
         empty(_`글 ${n(S.posts.length)}편 · 내가 쓴 댓글 ${n(S.written)}개${S.backfill?_(' · 이전 댓글 수집 중'):''}${S.conversationPending?_(' · 대화 수집 중'):''}`),
         h('div',{class:'j-actions'},h('a',{class:'j-btn j-btn--sm',href:'#report'},_('종합 분석')),h('a',{href:'#recap'},_('쓰레드 결산')),h('a',{href:'#grass'},_('활동 잔디')),h('a',{href:'#mine'},_('수집 상태')))),
@@ -1071,6 +1076,8 @@ function connection(quick=false) {
     h('div', { class: 'j-actions' }, button(_('연결 끊기'), 'ghost', e => confirm(_('쓰레드 연결을 끊을까요? 모아 둔 기록은 그대로 남습니다.')) && send('token-delete', {}, _('연결을 끊었습니다.'), e.currentTarget))));
 }
 /** Meta에서 내려받은 zip에서 팔로우 시각만 꺼내 넣는다. zip은 이 기기 밖으로 나가지 않는다. */
+/** 팔로우 기록이 끝난 지 며칠인지. 7일이 넘으면 새로 넣으라고 알린다. */
+const stale = () => { const h = S.arrivals?.hours.at(-1)?.[0], d = h == null ? 0 : Math.floor((S.now - (h + 1) * 3600) / 86400); return d > 7 ? d : 0; };
 function arrivalsPanel() {
   const have = S.arrivals, total = have?.hours.reduce((s, r) => s + r[1], 0), end = have && have.hours.at(-1)[0] * 3600;
   const pick = h('input', { type: 'file', accept: '.zip,application/zip', hidden: true, onchange: () => {
@@ -1084,8 +1091,9 @@ function arrivalsPanel() {
     });
   } }), open = button(have ? _('새 파일로 바꾸기') : _('zip 고르기'), have ? 'secondary' : '', () => pick.click());
   return panel(_('실제 팔로우 기록'), have ? _`${n(total)}명, ${md(A.dayOf(end))}까지` : _('넣으면 추정이 정확해집니다'),
+    stale() > 0 && h('p', {}, h('strong', {}, _`기록이 끝난 지 ${stale()}일 지났습니다. 팔로우 기록을 새로 넣으면 더 정확해집니다.`)),
     h('p', {}, _('팔로워가 언제 왔는지로 글마다 데려온 사람을 다시 나눕니다. Meta 계정 센터의 내 정보 다운로드에서 받은 zip을 그대로 고르면 됩니다.')),
-    h('p', { class: 'muted' }, _('파일은 이 기기에서만 열고, 한 시간에 몇 명이 왔는지만 저장합니다. 계정 이름은 저장하거나 보내지 않고, DM과 연락처는 열지 않습니다. 그 뒤에 온 사람은 10분마다 재는 팔로워 수로 이어서 셈합니다.')),
+    h('p', { class: 'muted' }, _('파일은 이 기기에서만 열고, 한 시간에 몇 명이 왔는지만 저장합니다. 계정 이름은 저장하거나 보내지 않고, DM과 연락처는 열지 않습니다. 그 뒤에 온 사람은 10분마다 재는 팔로워 수로 이어서 셈하고, 맞팔은 기록의 마지막 두 주만큼 온다고 보고 뺍니다.')),
     pick, h('div', { class: 'j-actions' }, open, have && button(_('기록 지우기'), 'ghost', e => confirm(_('넣은 팔로우 기록을 지울까요? 글마다 새 팔로워는 팔로워 수로만 다시 셈합니다.')) && send('arrivals', { remove: true }, _('지웠습니다.'), e.currentTarget))));
 }
 function planPanel() {

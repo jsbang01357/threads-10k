@@ -43,6 +43,19 @@ test('파일이 끝난 뒤는 팔로워 수로 이어 세고, 겹친 때는 두 
   assert.deepEqual(gains([[T, 5], [T + D, 3]], null), []);
   assert.deepEqual(credit([post('a', T, 10)], [], none).steps, []);
 });
+test('파일이 끝난 뒤의 맞팔은 마지막 두 주의 속도만큼 글 몫에서 뺀다', () => {
+  // 두 주 동안 한 시간에 한 명씩 맞팔만 왔고, 파일이 끝난 뒤에도 같은 속도로 늘었다. 그동안 글도 하나 올렸다.
+  const from = T - 14 * D, end = T, run = back => {
+    const hours = Array.from({ length: 14 * 24 }, (_, i) => [from / H + i, 1, back]);
+    return credit([post('a', end + H, 3000)], [[end, 1000], ...Array.from({ length: 48 }, (_, i) => [end + (i + 1) * H, 1001 + i])], none, { arrivals: { hours }, replies: [] });
+  };
+  const known = run(1), blind = run(0), all = r => r.steps.reduce((s, x) => s + x[2] + x[3] + x[4], 0);
+  assert.ok(known.byPost.get('a') < 5, String(known.byPost.get('a')));
+  // 빼는 몫은 그 밖으로 가고 사람 수는 그대로다
+  assert.ok(Math.abs(all(known) - all(blind)) < 1e-6);
+  const flood = credit([post('a', end + H, 3000)], [[end, 1000], [end + 6 * H, 1200]], none, { arrivals: { hours: Array.from({ length: 14 * 24 }, (_, i) => [from / H + i, 1, 1]) }, replies: [] });
+  assert.ok(flood.byPost.get('a') > 150, '글이 데려온 사람까지 빼지는 않는다');
+});
 
 /** 압축하지 않은 zip. 이름과 내용만 맞으면 된다. */
 function zip(files) {

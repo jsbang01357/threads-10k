@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NOW, D, H, setup, enter, call } from './kit.mjs';
-import { build, dayOf } from '../web/analytics.mjs';
+import { build, dayOf, early, ranked } from '../web/analytics.mjs';
 import { guide } from '../web/coach.mjs';
-import { followUp, pick, posted, replyPlan, review, topics, words } from '../web/growth.mjs';
+import { fit, followUp, pick, posted, replyPlan, review, topics, words } from '../web/growth.mjs';
 import { account } from '../web/demo.mjs';
 import { tool } from '../hosted/tools.mjs';
 
@@ -21,6 +21,35 @@ test('소재 성적으로 오늘 글을 고르고, 날짜가 지나면 틀리는
   // 이미 올린 글과 같으면 권하지 않는다
   assert.equal(pick(made(d => { d.ideas = [{ ...d.ideas[0], body: d.posts.at(-1).text }]; })).list.length, 0);
   assert.equal(pick(made(d => { d.config.mute = ['고양이']; })).list.some(x => x.idea.id === 1), false);
+});
+test('오늘로 잡은 글, 노란별, 초록별, 나머지 순서로 권하고 소재 점수는 같은 칸 안에서만 쓴다', () => {
+  const set = (stars, due) => pick(made(d => { d.ideas = d.ideas.slice(0, 3).map(i => ({ ...i, due: i.id === due ? dayOf(NOW) : null })); d.ideaStars = stars; })).list.map(x => x.idea.id);
+  assert.equal(set({})[0], 1);  // 별이 없으면 소재 성적 순
+  assert.deepEqual(set({ 3: -5 }), [3, 1, 2]);
+  assert.deepEqual(set({ 3: -5, 2: 5 }), [2, 3, 1]);
+  assert.deepEqual(set({ 3: -5, 2: 5 }, 1), [1, 2, 3]);
+  assert.deepEqual(set({ 1: 5, 2: 6, 3: 7 })[0], 1);
+});
+test('소재가 요즘 글에 맞지 않으면 그렇다고 적고, 소재를 바꾸라고 하지 않는다', () => {
+  const S = made(), bad = made(d => { const names = d.config.topics; d.posts.forEach((p, i) => { p.topic = names[(i * 7 + (i >> 2)) % 4]; }); });
+  assert.ok(fit(S) > .5, String(fit(S)));
+  assert.doesNotMatch(words(false).why(pick(S).list[0]), /잘 안 갈리니/);
+  assert.ok(fit(bad) < .2, String(fit(bad)));
+  assert.match(words(false).why(pick(bad).list[0]), /잘 안 갈리니/);
+  assert.notEqual(review(bad).change.kind, 'topic');
+  assert.equal(fit(made(d => { d.posts = d.posts.slice(0, 10); })), null);
+  assert.deepEqual([ranked([[1, 1], [2, 2], [3, 3]]), ranked([[1, 3], [2, 2], [3, 1]]), ranked([[1, 1], [1, 2]])], [1, -1, 0]);
+});
+test('첫 1시간이 최근 글의 상위 1/3이면 비슷했던 글의 실제 개수와 함께 알린다', () => {
+  const p = (id, age_h, first, views) => ({ id, age_h, at: { 1: first }, now: { views }, is_quote: 0 });
+  const old = Array.from({ length: 30 }, (_, i) => p('o' + i, 40 + i, 10 * (i + 1), i === 29 ? 50 : 100 * (i + 1)));
+  const e = early([p('new', 2, 250, 300), p('slow', 2, 200, 300), p('late', 9, 900, 900), ...old]);
+  assert.deepEqual([e.cut, e.big, e.n, e.hits, e.list.map(x => x.id)], [210, 2000, 10, 9, ['new']]);
+  assert.deepEqual(early([p('new', 2, 250, 300), ...old.slice(0, 10)]).list, []);
+  // 첫 1시간이 결과와 상관없던 계정에는 알리지 않는다
+  assert.deepEqual(early([p('new', 2, 900, 900), ...old.map((x, i) => p(x.id, x.age_h, 10 * (i + 1), 100 * (30 - i)))]).list, []);
+  assert.match(words(false).early(e, e.list[0]), /첫 1시간에 250회.*글 10개 중 9개가 2,000회/);
+  assert.doesNotMatch(words(true).early(e, e.list[0]), /[가-힣]|undefined|NaN/);
 });
 test('글감 없이 올린 글은 사용함에 한 번만 나온다', () => {
   const S = made(d => { const [a, b, c] = d.posts; d.ideas = [{ ...d.ideas[0], id: 1, status: '사용함', post_id: a.id }, { ...d.ideas[0], id: 2, status: '사용함', post_id: null, body: b.text }, { ...d.ideas[0], id: 3, status: '대기', body: c.text, post_id: null }]; });
