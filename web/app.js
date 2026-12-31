@@ -719,10 +719,11 @@ const ICONS = {
   today: 'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4M9 15l2 2 4-4', mine: 'M4 4h16v12H8l-4 4zM8 8h8M8 12h5', replies: 'M4 5h16v11H10l-5 4v-4H4z', ideas: 'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4',
   network: 'M8 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M20 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M14 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0M8 6l8 1M7 8l4 8M17 9l-4 7', more: 'M4 7h16M4 12h16M4 17h16'
 };
-const TABS = { today: _('오늘'), report:_('종합 분석'), grass:_('활동 잔디'), issues: _('이슈'), replies: _('답글'), ideas: _('글감'), road: _('1만'), posts: _('성과'), mine: _('내 댓글'), network: _('관계망'), tests: _('실험'), bench: _('벤치마킹'), settings: _('설정') };
-const MORE = { report:_('콘텐츠·노출·독자 변화'), grass:_('GitHub README용 SVG'), issues: _('한국의 급상승 검색어'), road: _('팔로워 목표와 성장 예상'), posts: _('글마다 조회수와 새 팔로워, 어떤 글이 잘됐나'), tests: _('두 가지 방식을 견주어 보기'), bench: _('지켜보는 계정과 모아 둔 외부 글'), settings: _('목표, 쓰레드 연결, 내 AI 연결, 로그인') };
+const TABS = { today: _('오늘'), report:_('종합 분석'), recap:_('쓰레드 결산'), grass:_('활동 잔디'), issues: _('이슈'), replies: _('답글'), ideas: _('글감'), road: _('1만'), posts: _('성과'), mine: _('내 댓글'), network: _('관계망'), tests: _('실험'), bench: _('벤치마킹'), settings: _('설정') };
+const MORE = { report:_('콘텐츠·노출·독자 변화'), recap:_('한 해나 한 달을 이미지로 저장'), grass:_('GitHub README용 SVG'), issues: _('한국의 급상승 검색어'), road: _('팔로워 목표와 성장 예상'), posts: _('글마다 조회수와 새 팔로워, 어떤 글이 잘됐나'), tests: _('두 가지 방식을 견주어 보기'), bench: _('지켜보는 계정과 모아 둔 외부 글'), settings: _('목표, 쓰레드 연결, 내 AI 연결, 로그인') };
 
-const entriesForApp = tabs => Object.entries(tabs).filter(([key])=>S.web || !['report','grass'].includes(key));
+const ONLINE = ['report', 'grass', 'recap'];  // 서버가 셈해 주는 화면
+const entriesForApp = tabs => Object.entries(tabs).filter(([key])=>S.web || !ONLINE.includes(key));
 let reportDays=28;
 function reportView() {
   const box=h('div',{class:'stack'},empty(_('수집한 기록을 비교하고 있어요.')));
@@ -810,8 +811,62 @@ function grassView() {
   return page(_('활동 잔디'),_('공개 범위와 색상을 선택하세요.'),null,box);
 }
 
+/** 고른 기간의 결산 그림. 그림은 이 기기에서 그리고, 저장하기 전에는 아무 데도 보내지 않는다. */
+const kept = k => { try { return localStorage['recap-' + k]; } catch { return null; } }, keep1 = (k, v) => { try { localStorage['recap-' + k] = v; } catch { /* 저장소를 막은 브라우저 */ } };
+let recapKey, recapRun = 0;
+function recapView() {
+  const box = h('div', { class: 'stack' }, empty(_('기록을 세는 중입니다.'))), today = S.overview.today;
+  async function init() {
+    const K = await import('/recap.mjs'), list = K.periods(S);
+    if (!list.some(p => p.key === recapKey)) recapKey = K.usual(list, today);
+    const period = list.find(p => p.key === recapKey);
+    const title = h('textarea', { class: 'j-textarea', rows: 3, maxlength: 60, value: kept('title-' + recapKey) ?? K.heading(recapKey, today) });
+    const words = h('input', { class: 'j-input', value: kept('words') ?? '', placeholder: _('쉼표로 나누어 5개까지') }), names = h('input', { type: 'checkbox', checked: kept('names') !== '0' });
+    const pictures = h('div', { class: 'recap' }), all = h('div', { class: 'j-actions' });
+    async function draw() {
+      const turn = ++recapRun, asked = [...new Set(words.value.split(',').map(w => w.trim()).filter(Boolean))].slice(0, 5), files = [];
+      pictures.replaceChildren(empty(_('그림을 그리는 중입니다.'))); all.replaceChildren();
+      const [R] = await Promise.all([api('recap?' + new URLSearchParams([['from', period.from], ['to', period.end], ...asked.map(w => ['word', w])])), K.fonts()]);
+      const data = K.count(S, D, R, period), cards = K.cards({ S, R, data, period, title: title.value.trim() || K.heading(recapKey, today), asof: when(S.sync?.at ?? S.now), names: names.checked });
+      if (turn !== recapRun) return;
+      pictures.replaceChildren();
+      for (const [i, c] of cards.entries()) {
+        const src = c.draw().toDataURL('image/png'), file = `threads-${recapKey}-${String(i + 1).padStart(2, '0')}-${c.key}.png`;
+        const bytes = Uint8Array.from(atob(src.split(',')[1]), x => x.charCodeAt(0));
+        files.push(new File([bytes], file, { type: 'image/png' }));
+        pictures.append(h('figure', {}, h('img', { src, alt: c.alt, width: 1080, height: 1350 }), h('figcaption', { class: 'row between' }, h('span', {}, `${i + 1}. ${c.name}`), h('a', { class: 'j-btn j-btn--sm j-btn--secondary', href: src, download: file, 'aria-label': _`${c.name} 저장` }, _('저장')))));
+        await new Promise(r => setTimeout(r));  // 한 장씩 보이게 한다
+        if (turn !== recapRun) return;
+      }
+      all.replaceChildren(button(_`${files.length}장 모두 저장`, '', async () => {
+        // 휴대폰에서는 공유 창의 '이미지 저장'으로 사진 앱에 한 번에 들어간다
+        if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files })) return navigator.share({ files }).catch(e => e.name !== 'AbortError' && toast(_('공유 창을 열지 못했습니다. 한 장씩 저장해 주세요.')));
+        for (const a of pictures.querySelectorAll('a[download]')) { a.click(); await new Promise(r => setTimeout(r, 250)); }
+      }));
+    }
+    const go = () => draw().catch(e => pictures.replaceChildren(empty(_(e.message))));
+    const pick = select(list.map(p => [p.key, K.periodName(p.key)]), recapKey, { onchange: e => { recapKey = e.target.value; render(); } }, null);
+    box.replaceChildren(panel(_('결산 만들기'), null, h('form', { class: 'stack', onsubmit: e => {
+      e.preventDefault();
+      keep1('title-' + recapKey, title.value); keep1('words', words.value); keep1('names', names.checked ? '1' : '0');
+      title.defaultValue = title.value; words.defaultValue = words.value;
+      go();
+    } },
+      h('label', { class: 'j-field' }, h('span', { class: 'j-field__label' }, _('기간')), pick),
+      h('label', { class: 'j-field' }, h('span', { class: 'j-field__label' }, _('표지 제목')), title),
+      h('label', { class: 'j-field' }, h('span', { class: 'j-field__label' }, _('답글에서 세어 볼 말')), words),
+      h('label', { class: 'row' }, names, _('댓글 친구 아이디도 넣기')),
+      empty(_('댓글 친구 장에는 다른 사람의 아이디가 나옵니다. 올리기 전에 한 번 확인해 주세요.')),
+      h('div', { class: 'j-actions' }, h('button', { class: 'j-btn j-btn--sm j-btn--secondary' }, _('다시 그리기'))))), all, pictures);
+    title.defaultValue = title.value; words.defaultValue = words.value;
+    go();
+  }
+  init().catch(e => box.replaceChildren(empty(_(e.message))));
+  return page(_('쓰레드 결산'), _('앱이 모은 기록으로 그립니다. 저장하기 전에는 이 기기에만 있습니다.'), null, box);
+}
+
 const VIEWS = {
-  report:reportView, grass:grassView,
+  report:reportView, grass:grassView, recap:recapView,
   today() {
     const o = S.overview, live = S.experiments.find(e => e.status === '진행' && e.arms.A.assigned + e.arms.B.assigned), near = S.issues.filter(t => t.hot).slice(0, 3);
     return page(new Date(o.today + 'T00:00:00Z').toLocaleDateString(LOCALE, { month: 'long', day: 'numeric', weekday: 'long', timeZone: 'UTC' }),
@@ -821,7 +876,7 @@ const VIEWS = {
       welcome(), goal(o), S.posts.length > 0 && todo(), spreading(), new Date(o.today).getUTCDay() === 1 && reviewPanel(), dailyPanel(), nudges(), recent(),
       S.web && S.token && panel(_('계정 분석'),S.sync?.at?_`${ago(S.sync.at)} 수집`:_('첫 수집 대기'),
         empty(_`글 ${n(S.posts.length)}편 · 내가 쓴 댓글 ${n(S.written)}개${S.backfill?_(' · 이전 댓글 수집 중'):''}${S.conversationPending?_(' · 대화 수집 중'):''}`),
-        h('div',{class:'j-actions'},h('a',{class:'j-btn j-btn--sm',href:'#report'},_('종합 분석')),h('a',{href:'#grass'},_('활동 잔디')),h('a',{href:'#mine'},_('수집 상태')))),
+        h('div',{class:'j-actions'},h('a',{class:'j-btn j-btn--sm',href:'#report'},_('종합 분석')),h('a',{href:'#recap'},_('쓰레드 결산')),h('a',{href:'#grass'},_('활동 잔디')),h('a',{href:'#mine'},_('수집 상태')))),
       near.length > 0 && panel(_('지금 뜨는 이슈'), _('구글 트렌드'), h('ul', { class: 'list' }, near.map(issue)), h('p', {}, h('a', { href: '#issues' }, _`모두 보기 ${S.issues.length}개`))),
       S.web && panel(_('글감 메모'), _('한 줄이면 충분합니다'), jot()), verdict(),
       live && panel(_('진행 중인 실험'), null, h('p', {}, _`${live.name}: ${live.arm_a}과 ${live.arm_b} 비교`), h('p', { class: 'muted' }, _(live.verdict))));
@@ -1158,7 +1213,7 @@ function finish(e) {
 /* ---------- 시작 ---------- */
 
 function render() {
-  const hash = location.hash.slice(1), tab = Object.hasOwn(VIEWS, hash) && (S.web || !['report','grass'].includes(hash)) ? hash : 'today', low = Object.hasOwn(MORE, tab) ? 'more' : tab;
+  const hash = location.hash.slice(1), tab = Object.hasOwn(VIEWS, hash) && (S.web || !ONLINE.includes(hash)) ? hash : 'today', low = Object.hasOwn(MORE, tab) ? 'more' : tab;
   const open = new Set([...document.querySelectorAll('#main details[open][data-key]')].map(d => d.dataset.key));
   untip();
   document.title = _`${TABS[tab] || _('더보기')} · 쓰레드 1만`;

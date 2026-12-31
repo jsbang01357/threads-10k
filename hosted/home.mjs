@@ -23,10 +23,12 @@ export function local(storage) {
 }
 
 import { activity, sharing } from './grass.mjs';
+import { recap } from './recap.mjs';
 import { report } from './report.mjs';
 
 const JOBS = {
   activity, sharing,
+  recap: (env, d) => recap(env.DB, d),
   report: (env,d,now)=>report(env.DB,now,d.days),
   data: (env, d, now) => everything(env.DB, now, d),
   replies: (env, d) => older(env.DB, d.part),

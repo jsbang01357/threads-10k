@@ -8,7 +8,7 @@ import { NOTES } from '../web/updates.mjs';
 const read = name => readFileSync(new URL('../web/' + name, import.meta.url), 'utf8');
 const load = lang => { const g = vm.createContext({ URLSearchParams, URL, location: { search: '?lang=' + lang, href: 'https://t.test/?lang=' + lang } }); g.globalThis = g; g.self = g; vm.runInContext(read('en.js'), g); vm.runInContext(read('lang.js'), g); return g; };
 const { EN } = load('en'), slots = s => [...new Set([...s.matchAll(/\{(\d+)/g)].map(m => m[1]))].sort().join();
-const FILES = ['app.js', 'map.js', 'coach.mjs', 'login.js', 'allow.js'];
+const FILES = ['app.js', 'map.js', 'coach.mjs', 'recap.mjs', 'login.js', 'allow.js'];
 
 /** _('글')과 _`글 ${값}`에서 사전의 열쇠를 뽑는다 */
 function keys(src) {
@@ -42,7 +42,7 @@ test('화면에 나오는 말은 모두 영어 사전에 있다', () => {
 });
 test('서버가 화면에 보내는 오류도 영어로 나온다', () => {
   const { _ } = load('en'), left = [];
-  for (const f of ['allow.mjs', 'auth.mjs', 'collect.mjs', 'edits.mjs', 'grass.mjs', 'home.mjs', 'link.mjs', 'push.mjs', 'report.mjs', 'worker.js']) {
+  for (const f of ['allow.mjs', 'auth.mjs', 'collect.mjs', 'edits.mjs', 'grass.mjs', 'home.mjs', 'link.mjs', 'push.mjs', 'recap.mjs', 'report.mjs', 'worker.js']) {
     const src = readFileSync(new URL('../hosted/' + f, import.meta.url), 'utf8');
     for (const [, , text] of src.matchAll(/(?:Bad|ApiError|title:|body:|error:)[ (]*(['`])((?:\\.|(?!\1).)*[가-힣](?:\\.|(?!\1).)*)\1/g)) if (/[가-힣]/.test(_(text.replace(/\$\{(?:[^{}]|\{[^}]*\})*\}/g, '7')))) left.push(f + ': ' + text);
   }

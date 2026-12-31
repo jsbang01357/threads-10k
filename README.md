@@ -20,7 +20,7 @@ Automatically collects your Threads posts, hourly insights, and full reply histo
 <img src="docs/grass.png" width="520" alt="GitHub README Threads activity graph SVG generated from synthetic data">
 </p>
 
-*Screenshots show the real app with fictional data. The whole app works in English and Korean: it follows your browser language, and you can switch in Settings. Try the [live demo](https://threads.jisong.dev/demo?lang=en) without signing in. App v4.6, npm SDK v3.0.0, see [UPDATES.md](UPDATES.md).*
+*Screenshots show the real app with fictional data. The whole app works in English and Korean: it follows your browser language, and you can switch in Settings. Try the [live demo](https://threads.jisong.dev/demo?lang=en) without signing in. App v4.7, npm SDK v3.0.0, see [UPDATES.md](UPDATES.md).*
 
 ---
 
@@ -32,6 +32,7 @@ Automatically collects your Threads posts, hourly insights, and full reply histo
 - **Follower attribution (v4.1)**: Estimates which posts and replies brought followers. Pick your Meta export zip in Settings to use real follow times. The zip is read in your browser, and only hourly counts are stored.
 - **Daily decision engine (v4.0)**: Picks one draft for today based on past topic performance, flags spreading posts with unanswered questions, sets a daily reply budget so you stop doom-replying, and gives a weekly review with one concrete change.
 - **Multi-user friend isolation & GitHub activity grass**: Invite friends with one-time links (each user gets an isolated Durable Object) and embed an auto-updating SVG activity graph in your GitHub README.
+- **Threads recap (v4.7)**: Turn a year or a month into 1080×1350 images: posts sized by views, replies as dots, active hours, favorite words, follower growth, and a thank-you. Drawn in your browser and saved as PNG.
 - **Read-only by design**: Uses only `threads_basic`, `threads_manage_insights`, and `threads_read_replies`. Never auto-posts, never auto-replies, and never scrapes Threads.
 
 ---
@@ -254,4 +255,4 @@ Generate a one-time invite link under **Settings → Friends**. Each friend gets
 
 ## License
 
-MIT. Independent personal project — not affiliated with Meta, Threads, Google, Anthropic, or OpenAI.
+MIT. Recap headings use [Black Han Sans](https://github.com/zesstype/Black-Han-Sans) (SIL OFL 1.1, `web/bhs-OFL.txt`). Independent personal project — not affiliated with Meta, Threads, Google, Anthropic, or OpenAI.

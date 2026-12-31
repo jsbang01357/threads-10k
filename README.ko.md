@@ -42,7 +42,7 @@ npm run ideas
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jsbang01357/threads-10k)
 
-앱은 4.6이고 한국어와 영어로 볼 수 있습니다. npm SDK는 3.0.0입니다. 달라진 점은 [업데이트 노트](UPDATES.md)에 있습니다.
+앱은 4.7이고 한국어와 영어로 볼 수 있습니다. npm SDK는 3.0.0입니다. 달라진 점은 [업데이트 노트](UPDATES.md)에 있습니다.
 
 ## 4.0 · 오늘 할 일만 남기기
 
@@ -50,6 +50,10 @@ npm run ideas
 - **지금 퍼지는 글:** 먼저 답할 댓글과 이어 올릴 초안을 보여 줍니다.
 - **답글 수:** 조회 300회를 넘긴 비율로 하루 권장 수를 정합니다. 잰 답글이 50개 모이면 나옵니다.
 - **주간 점검:** 통한 것 하나와 바꿀 것 하나만 줍니다. 경향일 뿐 원인을 확정하지 않습니다.
+
+## 4.7 · 쓰레드 결산
+
+**더보기 → 쓰레드 결산**에서 한 해나 한 달을 고르면 글, 답글, 시간대, 말버릇, 팔로워를 1080×1350 그림으로 그립니다. 표지 제목과 답글에서 세어 볼 말은 직접 적습니다. 그림은 내 기기에서 그리고, PNG로 한 장씩 또는 한꺼번에 저장합니다.
 
 ## 3.3 · GitHub 활동 잔디와 종합 분석
 
@@ -358,4 +362,4 @@ npm test
 
 ## 라이선스
 
-MIT. Meta, Threads, Google, Anthropic, OpenAI와 관계없는 개인 프로젝트입니다.
+MIT. 결산 그림의 제목 글꼴은 [Black Han Sans](https://github.com/zesstype/Black-Han-Sans)(SIL OFL 1.1, `web/bhs-OFL.txt`)입니다. Meta, Threads, Google, Anthropic, OpenAI와 관계없는 개인 프로젝트입니다.
