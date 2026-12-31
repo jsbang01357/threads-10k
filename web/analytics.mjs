@@ -17,6 +17,12 @@ export const KINDS = ['썰', '짧은 개그', '정보', '교훈', '공지인사'
 export const unpack = ({ c, r }) => r.map(v => Object.fromEntries(c.map((k, i) => [k, v[i]])));
 
 const sum = a => a.reduce((x, y) => x + y, 0);
+/** [값, 값] 줄의 순위상관(-1~1). 같은 값은 순위를 나눠 갖고, 한쪽이 모두 같으면 0이다. */
+export function ranked(rows) {
+  const [a, b] = [0, 1].map(k => rows.map(r => rows.reduce((s, x) => s + (x[k] < r[k]) + (x[k] === r[k]) / 2, 0) - rows.length / 2));
+  const dot = (x, y) => x.reduce((s, v, i) => s + v * y[i], 0), size = Math.sqrt(dot(a, a) * dot(b, b));
+  return size ? dot(a, b) / size : 0;
+}
 export const median = a => {
   const v = [...a].sort((x, y) => x - y), k = v.length;
   return k ? (v[(k - 1) >> 1] + v[k >> 1]) / 2 : null;
@@ -439,12 +445,26 @@ export function verdict(posts, trial) {
   return { ...trial, n: done.length, mid, fans: round(sum(done.map(p => p.fans || 0))), left: Math.max(0, 5 - done.length) };
 }
 
+/**
+ * 첫 1시간이 빨랐던 글. 30시간이 지난 최근 글 30개에서 1시간 조회수 상위 1/3의 선(cut)을 긋고,
+ * 그 선을 넘긴 글 n개 중 몇 개(hits)가 조회수 상위 1/3의 선(big)도 넘었는지 센다. 우연이면 셋 중 하나쯤이라 절반이 안 되면 알리지 않는다.
+ */
+export function early(posts) {
+  const old = posts.filter(p => !p.is_quote && p.age_h >= 30 && p.at[1] != null && p.now.views != null).slice(0, 30), none = { list: [], n: 0 };
+  if (old.length < 15) return none;
+  const third = f => old.map(f).sort((a, b) => b - a)[Math.floor(old.length / 3) - 1], floor = v => { const k = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, v))) - 1); return Math.floor(v / k) * k; };
+  const cut = Math.max(1, third(p => p.at[1])), big = floor(third(p => p.now.views)), fast = old.filter(p => p.at[1] >= cut), hits = fast.filter(p => p.now.views > big).length;
+  if (hits * 2 < fast.length) return none;
+  return { cut, big, n: fast.length, hits, list: posts.filter(p => !p.is_quote && p.age_h >= 1 && p.age_h < 6 && p.at[1] >= cut).sort((a, b) => b.at[1] - a.at[1]) };
+}
+
 export function build(D, now = D.now) {
   D.daily.sort((a, b) => a.date < b.date ? -1 : 1);
   const points = followerPoints(D), account = accountViews(D), { posts, steps } = enrich(D, now, points, account);
   const S = {
     ...D, now, posts, points, overview: overview(D, posts, points, now), channels: channels(posts, steps, account, now, 7), month: channels(posts, steps, account, now, 28),
     rising: posts.filter(p => p.boost >= 1.5 && p.now.views >= 100).sort((a, b) => b.boost - a.boost),
+    early: early(posts),
     patterns: patterns(posts), experiments: experiments(D, posts), unanswered: unanswered(D, now), audience: audience(D), watch: watchlist(D),
     keywords: D.keywords.map(k => k.q), replied: outgoing(D, now), kinds: KINDS, topics: D.config.topics, categories: Object.keys(D.config.categories),
     ideas: [...D.ideas].sort((a, b) => (a.status !== '대기') - (b.status !== '대기') || !a.due - !b.due || (a.due || '').localeCompare(b.due || '') || (a.due ? (slot(a) || 0) - (slot(b) || 0) : 0) || b.id - a.id),

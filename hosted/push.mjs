@@ -64,6 +64,7 @@ export async function choose(db, { trends }, now) {
   const next = [
     ...S.agenda.due.filter(i => slot(i) === hour).map(i => ({ key: 'idea' + i.id, title: `${hour}시, 올릴 시각입니다`, body: short(i.title), to: 'today' })),
     ...S.rising.filter(p => p.age_h < 48 && p.boost >= 2).map(p => ({ key: 'post' + p.id, title: `평소의 ${p.boost}배로 퍼지고 있습니다`, body: `지금 달린 댓글에 답해 보세요. ${short(p.text)}`, to: 'replies' })),
+    ...S.early.list.filter(p => !told['post' + p.id]).map(p => ({ key: 'early' + p.id, title: `첫 1시간에 ${p.at[1]}회를 봤습니다`, body: `비슷했던 글 ${S.early.n}개 중 ${S.early.hits}개가 ${S.early.big}회를 넘었습니다. ${short(p.text)}`, to: 'today' })),
     ...S.issues.filter(t => t.hot && t.match && t.why === t.q).map(t => ({ key: 'issue' + t.q, title: `내 이야기와 닿은 이슈: ${short(t.q)}`, body: '지금 도는 글에 내 경험 한 줄을 보태 보세요.', to: 'issues' })),
   ].find(x => !told[x.key]);
   if (!next) return null;

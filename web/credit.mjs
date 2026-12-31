@@ -14,6 +14,7 @@ const SPAN = 12 * DAY;     // 답글은 이 뒤로 거의 읽히지 않는다
 const LOUD = 100;          // 조회가 이보다 적은 답글은 하나씩 따지지 않고 묶는다
 const TRUST = 1;           // 글마다 평균 쪽으로 당기는 힘. 팔로워 몇 명어치로 볼지
 const ROUNDS = 60;
+const RECENT = 14 * DAY;   // 파일이 끝난 뒤의 맞팔은 파일의 마지막 두 주만큼 계속 온다고 본다
 
 /** 시각 t까지 쌓인 조회수. 잰 값 사이는 shape 모양으로 채운다. */
 function seen(points, t, shape) {
@@ -76,6 +77,10 @@ export function credit(posts, points, account, { replies = [], arrivals = null }
   // 답글을 모으지 않은 계정은 글로 설명되지 않는 조회수를 답글 몫으로 본다
   if (!heard.length) bins.forEach(([a, b], i) => { const v = account(a, b) - posts.reduce((s, p) => s + seen(p.curve, b, POST[2]) - seen(p.curve, a, POST[2]), 0); if (v > 0) { quiet[i] = v; hush += v; } });
 
+  // 파일이 끝난 뒤에는 누가 맞팔인지 알 수 없다. 최근 속도만큼은 글이 데려온 사람에서 뺀다.
+  const filed = arrivals?.hours || [], until = filed.length ? (filed.at(-1)[0] + 1) * HOUR : Infinity;
+  const mutual = filed.reduce((s, [h, , back]) => s + (h * HOUR >= until - RECENT ? back : 0), 0) / (RECENT / HOUR);
+
   const total = bins.reduce((s, b) => s + b[2], 0), sizes = [0, hush], hours = Math.max(1, (end - start) / HOUR);
   for (const p of parts) sizes[p.kind] += p.all;
   let mean, rate, idle, got, spread;
@@ -87,11 +92,11 @@ export function credit(posts, points, account, { replies = [], arrivals = null }
       got = new Float64Array(parts.length); spread = [];
       let rest = 0, hushed = 0;
       bins.forEach(([a, b, n], i) => {
-        const base = idle * (b - a) / HOUR, low = mean[1] * quiet[i];
-        let z = base + low;
+        const back = a >= until ? mutual * (b - a) / HOUR : 0, base = idle * (b - a) / HOUR, low = mean[1] * quiet[i];
+        let z = back + base + low;
         for (const [k, v] of hits[i]) z += rate[k] * v;
-        const by = [0, z ? n * low / z : 0, z ? n * base / z : n];
-        rest += by[2]; hushed += by[1];
+        const by = [0, z ? n * low / z : 0, z ? n * (back + base) / z : n];
+        rest += z ? n * base / z : n; hushed += by[1];
         if (z) for (const [k, v] of hits[i]) { const x = n * rate[k] * v / z; got[k] += x; by[parts[k].kind] += x; }
         spread.push(by);
       });
