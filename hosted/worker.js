@@ -76,6 +76,7 @@ async function api(req, env, url, now) {
     if (name === 'data') return json(await home('data', { trends: await recent(env.DB, now), owner: me.person === OWNER, link: ready(env) }));
     if (name === 'replies') return json(await home('replies', { part: Number(url.searchParams.get('part')) | 0 }));
     if (name === 'report') return json(await home('report',{days:Number(url.searchParams.get('days')??28)}));
+    if (name === 'recap') return json(await home('recap', { from: url.searchParams.get('from'), to: url.searchParams.get('to'), words: url.searchParams.getAll('word') }));
     if (name === 'grass') return json(await home('activity',{preview:true,mode:Number(url.searchParams.get('mode')),theme:Number(url.searchParams.get('theme'))}));
     if (name === 'export') return json(await home('export'), 200, { 'Content-Disposition': 'attachment; filename="threads-10k.json"' });
     if (name === 'account') return mine();

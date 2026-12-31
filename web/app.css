@@ -162,6 +162,10 @@ code{overflow-wrap:anywhere}
 .harvest-go,.reunion-total{color:var(--jds-accent-text);font-size:.875rem;font-weight:700}
 .reunion-total{font-size:2rem}
 .card-preview canvas{display:block;width:min(100%,20rem);height:auto;margin:auto;border-radius:1.1rem}
+.recap{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr));gap:1.25rem 1rem}
+.recap>p{grid-column:1/-1}
+.recap figure{margin:0;display:grid;gap:.5rem;min-width:0}
+.recap img{display:block;width:100%;height:auto;border-radius:12px}
 .card-tools select,.j-dialog .row select{width:auto;max-width:100%}
 @media(max-width:38rem){.harvest-grid{grid-template-columns:1fr}.harvest-grid button{padding:.8rem;gap:.4rem}.harvest-grid .clip{-webkit-line-clamp:2}}
 .idea-filters{display:flex;align-items:end;gap:.6rem;flex-wrap:wrap}
