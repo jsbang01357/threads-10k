@@ -232,7 +232,7 @@ test('있던 도구와 요청문은 이름과 입력이 그대로이고, 새 요
   const { env, key } = await owner(), { tools } = (await rpc(env, key, 'tools/list')).data.result, props = n => Object.keys(tools.find(t => t.name === n).inputSchema.properties);
   assert.deepEqual(tools.map(t => t.name).filter(n => !/repl(y|ies)|overlap/.test(n) || n === 'list_best_replies'), ['get_today_plan', 'get_growth_report', 'get_status', 'list_posts', 'get_post', 'compare_formats', 'list_comments', 'list_best_replies', 'list_trends', 'list_ideas', 'check_draft', 'save_idea', 'update_idea', 'star_idea']);
   for (const k of ['title', 'body', 'topic', 'due', 'hour', 'reason']) assert.ok(props('save_idea').includes(k));
-  assert.deepEqual(props('list_ideas'), ['id', 'starred', 'status', 'limit', 'topic', 'cursor']);
+  assert.deepEqual(props('list_ideas'), ['id', 'starred', 'star', 'status', 'limit', 'topic', 'cursor']);
   for (const t of tools) assert.ok(t.annotations.readOnlyHint === !['save_idea', 'update_idea', 'star_idea'].includes(t.name) && t.description && t.inputSchema.type === 'object', t.name);
   const { prompts } = (await rpc(env, key, 'prompts/list')).data.result;
   assert.deepEqual(prompts.map(p => p.name), ['find_ideas', 'weekly_review', 'polish_draft', 'mine_reply_ideas', 'learn_voice']);

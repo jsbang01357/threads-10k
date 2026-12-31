@@ -171,17 +171,17 @@ code{overflow-wrap:anywhere}
 .idea-filters+*{margin-top:.75rem}
 .idea-row{position:relative;min-width:0}
 .idea-row>.idea-star+details>summary{padding:.65rem 3rem .65rem 0;min-height:44px;overflow-wrap:anywhere}
-.idea-star{position:absolute;right:0;top:0;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:12px;background:transparent;color:var(--jds-text-muted);font:1.6rem/1 system-ui;cursor:pointer}
-.idea-star:hover,.idea-star:focus-visible{background:var(--jds-surface-2)}
-.idea-star[aria-pressed=true]{color:#ae6700;background:#fff4d4}
-.idea-star--spicy{color:#c62828}
-.idea-star--spicy[aria-pressed=true]{color:#c62828;background:#ffe5e2}
-.idea-star--spicy:has(+.idea-star){right:44px}
-.idea-row>.idea-star--spicy+.idea-star+details>summary{padding-right:6rem}
-.spicy-mark{color:#c62828}
-.idea-star:disabled{opacity:.5}
-@media(prefers-color-scheme:dark){.idea-star--spicy{color:#ff8a80}.idea-star--spicy[aria-pressed=true]{color:#ff8a80;background:#4a201d}.spicy-mark{color:#ff8a80}}
-@media(prefers-color-scheme:dark){.idea-star[aria-pressed=true]{color:#ffd05b;background:#443419}}
+.idea-star{position:absolute;right:0;top:0;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;color:var(--jds-text-muted);font:1.6rem/1 system-ui}
+.idea-star:hover,.idea-star:focus-within{background:var(--jds-surface-2)}
+.idea-star:focus-within{outline:2px solid currentColor;outline-offset:-2px}
+.idea-star>select{position:absolute;inset:0;width:100%;height:100%;min-width:0;margin:0;padding:0;border:0;opacity:0;font-size:16px;cursor:pointer}
+.idea-star:has(select:disabled){opacity:.5}
+[data-color=yellow]{--star:#ae6700;--star-bg:#fff4d4}
+[data-color=red]{--star:#c62828;--star-bg:#ffe5e2}
+[data-color=green]{--star:#1b7a3d;--star-bg:#dff5e5}
+@media(prefers-color-scheme:dark){[data-color=yellow]{--star:#ffd05b;--star-bg:#443419}[data-color=red]{--star:#ff8a80;--star-bg:#4a201d}[data-color=green]{--star:#7ddc9a;--star-bg:#17391f}}
+.idea-star[data-color]{color:var(--star);background:var(--star-bg)}
+.star-mark{color:var(--star)}
 @media(max-width:40rem){.idea-filters label:first-child{flex-basis:100%}.idea-filters label:nth-child(2){flex-basis:8rem}}
 .idea-pick-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.6rem;align-items:start}
 .idea-check{width:20px;height:20px;margin:.65rem 0 0;accent-color:var(--jds-accent);cursor:pointer}

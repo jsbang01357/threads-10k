@@ -106,7 +106,7 @@ Google Trends rising search topics in Korea with related news headlines and inte
 ### `list_ideas`
 Lists saved drafts with cursor pagination.
 - `status`: `대기` (default / queued), `사용함` (used), `보류` (paused), or `매운맛` (spicy: stories you keep apart so they are not posted by accident; left out of default lists and suggestions).
-- `topic`: Optional topic filter. `starred`: `true` for starred drafts only.
+- `topic`: Optional topic filter. `starred`: `true` for yellow-starred drafts only. `star`: `yellow` (starred), `green` (promising), or `none`.
 - `id`: Return one draft with its full body. Lists cut bodies at 300 characters.
 - `limit`: 1–200 (default 50), `cursor`: `next_cursor` from previous response.
 
@@ -117,7 +117,7 @@ Pre-publish check (`text` required, does not save): 500-character limit, bracket
 `id` (required), plus any of `title`, `body`, `topic`, `status`, `due`, `hour`, `reason`. Set `status` to `매운맛` to move a draft into Spicy, or `대기` to take it out. Changes only the fields you send and returns the draft before and after. `body` replaces the whole text (up to 500 chars). `due` and `hour` are refused when your queue has no dates. Never changes a published post.
 
 ### `star_idea`
-`id` (required), `starred` (default `true`). Stars a waiting draft so it moves to the top of your list, or removes the star with `false`. Never edits or posts it.
+`id` or `ids` (up to 200), `starred` (default `true`), `color` (`yellow` = starred, the default; `green` = promising). Each waiting draft has one star, so a new color replaces the old one. `starred: false` removes it. Never edits or posts a draft.
 
 ### `save_idea`
 Saves an approved draft to your queue (never posts to Threads) and returns its `id`.

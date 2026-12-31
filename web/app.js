@@ -279,41 +279,42 @@ const share = (label, a, b, unit) => h('div', { class: 'share' }, h('p', { class
 const BLANK = /\[[^\]\n]*\]/g;
 const hourOf = i => { const k = A.slot(i); return Number.isFinite(k) ? _`${k}시` : null; };
 const label = i => [i.due && i.due !== S.overview.today && md(i.due), hourOf(i), i.title].filter(Boolean).join(' ');
-const starred = i => i.status === '대기' && !!S.ideaStars?.[i.id];
-const favorites = list => list.filter(starred).sort((a,b) => S.ideaStars[b.id] - S.ideaStars[a.id]);
+const isSpicy = i => i.status === '매운맛';
+/** 글감의 별 하나. 노란별은 찜, 빨간별은 매운맛, 초록별은 가능성 있음이다. 저장한 시각이 양수면 노란별, 음수면 초록별이다. */
+const colorOf = i => isSpicy(i) ? 'red' : i.status !== '대기' ? '' : S.ideaStars?.[i.id] > 0 ? 'yellow' : S.ideaStars?.[i.id] < 0 ? 'green' : '';
+const colored = (list, color) => list.filter(i => colorOf(i) === color).sort((a, b) => Math.abs(S.ideaStars?.[b.id] ?? 0) - Math.abs(S.ideaStars?.[a.id] ?? 0));
+const favorites = list => colored(list, 'yellow');
+const starMark = color => h('span', { class: 'star-mark', 'data-color': color, 'aria-hidden': 'true' }, '★ ');
+/** 별을 누르면 색을 고르는 목록이 열린다. 매운맛에서 뺄 때는 추천에 다시 나오므로 먼저 묻는다. */
 function star(i) {
-  if (!S.web || i.status !== '대기') return null;
-  const on = starred(i), title = on ? _('찜 해제') : _('찜하기');
-  return button(on ? '★' : '☆', '', e => {
-    const btn = e.currentTarget;
-    busy(btn, async () => {
-      const result = await api('idea-star', { id: i.id, starred: !on });
-      // 다른 글의 별을 빠르게 눌러도 먼저 받은 응답으로 덮어쓰지 않는다.
-      D.ideaStars ??= {};
-      if (on) delete D.ideaStars[i.id];
-      else D.ideaStars[i.id] = result.ideaStars[i.id];
-      S.ideaStars = D.ideaStars;
-      const focused = document.activeElement === btn;
+  if (!S.web || !['대기', '매운맛'].includes(i.status)) return null;
+  const now = colorOf(i), names = { yellow: _('노란별 · 찜'), red: _('빨간별 · 매운맛'), green: _('초록별 · 가능성 있음'), '': _('별 없음') };
+  const set = async e => {
+    const box = e.currentTarget, next = box.value, back = () => { box.value = now; };
+    if (now === 'red' && !confirm(_`"${line(i.title, 40)}" 글감을 매운맛에서 뺄까요? 평소 목록과 추천에 다시 나옵니다.`)) return back();
+    const ok = await busy(box, async () => {
+      if (next === 'red') await call('idea-edit', { id: i.id, status: '매운맛' });
+      else {
+        if (now === 'red') await call('idea-edit', { id: i.id, status: '대기' });
+        const { ideaStars } = await api('idea-star', { id: i.id, starred: !!next, color: next || null });
+        // 다른 글의 별을 빠르게 눌러도 먼저 받은 응답으로 덮어쓰지 않는다.
+        D.ideaStars ??= {};
+        if (next) D.ideaStars[i.id] = ideaStars[i.id]; else delete D.ideaStars[i.id];
+        S.ideaStars = D.ideaStars;
+      }
       const query = $('#idea-query')?.value;
       render();
       if (query != null && $('#idea-query')) $('#idea-query').value = query;
-      if (focused) $('#main [data-star="' + i.id + '"]')?.focus({ preventScroll: true });
-      toast(on ? _('찜을 해제했어요.') : _('찜한 글감 맨 위에 담았어요.'), 'star-toast');
+      $('#main [data-star="' + i.id + '"]')?.focus({ preventScroll: true });
+      toast(next ? _`${names[next]}에 담았습니다.` : _('별을 뗐습니다.'), 'star-toast');
     });
-  }, { class: 'idea-star', 'data-star': i.id, title, 'aria-label': title + ' · ' + i.title, 'aria-pressed': String(on) });
-}
-const isSpicy = i => i.status === '매운맛';
-/** 매운맛을 넣고 빼는 붉은 별. 뺄 때는 추천에 다시 나오므로 먼저 묻는다. */
-function red(i) {
-  const on = isSpicy(i);
-  if (!S.web || !on && i.status !== '대기') return null;
-  const title = on ? _('매운맛에서 빼기') : _('매운맛으로');
-  return button(on ? '★' : '☆', '', e => (!on || confirm(_`"${line(i.title, 40)}" 글감을 매운맛에서 뺄까요? 평소 목록과 추천에 다시 나옵니다.`))
-    && send('idea-edit', { id: i.id, status: on ? '대기' : '매운맛' }, on ? _('매운맛에서 뺐습니다.') : _('매운맛으로 옮겼습니다.'), e.currentTarget),
-  { class: 'idea-star idea-star--spicy', title, 'aria-label': title + ' · ' + i.title, 'aria-pressed': String(on) });
+    if (!ok) back();
+  };
+  return h('span', { class: 'idea-star', 'data-color': now || null }, h('span', { 'aria-hidden': 'true' }, now ? '★' : '☆'),
+    select(Object.entries(names).filter(([k]) => k), now, { 'data-star': i.id, title: _('별 고르기'), 'aria-label': _('별 고르기') + ' · ' + i.title, onchange: set }, names['']));
 }
 function ideaFold(key, i, title) {
-  return h('div', {class:'idea-row'}, red(i), star(i), fold(key + i.id, title, draft(i)));
+  return h('div', {class:'idea-row'}, star(i), fold(key + i.id, title, draft(i)));
 }
 const memoOf = i => (i.reason || '').replace(/^\d+시( · |$)/, '');
 /** 쓰레드 글쓰기 창을 글이 채워진 채로 연다. 올리는 단추는 직접 누른다. */
@@ -873,7 +874,7 @@ const VIEWS = {
     ideaTopic = current;
     const topic = S.topics.includes(current) ? current : null;
     const filtered = current !== '' || !!ideaQuery;
-    const wait = list.filter(i => i.status === '대기'), picks = favorites(wait), other = wait.filter(i => !starred(i));
+    const wait = list.filter(i => i.status === '대기'), picks = favorites(wait), hopeful = colored(wait, 'green'), other = wait.filter(i => !colorOf(i));
     const dated = other.filter(i => i.due), loose = S.ideasManual ? other : other.filter(i => !i.due), held = list.filter(i => i.status === '보류');
     const used = list.filter(i => i.status === '사용함').sort((a, b) => (b.due || '').localeCompare(a.due || '')), byId = new Map(S.posts.map(p => [p.id, p]));
     const pickWrap = (i, content, plain = false) => S.web && ideaPick && i.id
@@ -922,13 +923,15 @@ const VIEWS = {
           }),
           button(_`선택한 ${ideaSelected.size}개 지우기`, 'danger', e => removeIdeas([...ideaSelected], _('선택한 글감'), e.currentTarget), { disabled: !ideaSelected.size }),
           button(_('끝내기'), 'ghost', () => { ideaPick = false; ideaSelected.clear(); render(); })))),
-      S.web && (picks.length || !filtered) && panel(_('찜한 글감'), _`${picks.length}개`,
-        picks.length ? h('ul', {class:'list tight'}, picks.map(item)) : empty(_('글감 옆의 별을 누르면 여기에 모입니다.'))),
-      S.web && (spicy.length || !filtered) && panel([h('span', { class: 'spicy-mark', 'aria-hidden': 'true' }, '★ '), _('매운맛')], _`${spicy.length}개`,
-        spicy.length ? h('ul', { class: 'list tight' }, spicy.map(item)) : empty(_('글감 옆의 붉은 별을 누르면 여기에 모입니다. 평소 목록과 오늘의 추천에는 나오지 않습니다.'))),
+      S.web && (picks.length || !filtered) && panel([starMark('yellow'), _('찜한 글감')], _`${picks.length}개`,
+        picks.length ? h('ul', {class:'list tight'}, picks.map(item)) : empty(_('글감 옆의 별을 눌러 노란별을 고르면 여기에 모입니다.'))),
+      S.web && (spicy.length || !filtered) && panel([starMark('red'), _('매운맛')], _`${spicy.length}개`,
+        spicy.length ? h('ul', { class: 'list tight' }, spicy.map(item)) : empty(_('글감 옆의 별을 눌러 빨간별을 고르면 여기에 모입니다. 평소 목록과 오늘의 추천에는 나오지 않습니다.'))),
+      S.web && (hopeful.length || !filtered) && panel([starMark('green'), _('가능성 있는 글감')], _`${hopeful.length}개`,
+        hopeful.length ? some('green', hopeful, 30, item, 'list tight') : empty(_('글감 옆의 별을 눌러 초록별을 고르면 여기에 모입니다.'))),
       S.web && fold('idea-jot', topic ? _`${_(topic)}에 메모 추가` : _('글감 메모 추가'), jot(topic)),
       !S.ideasManual && (dated.length > 0 || !filtered) && panel(_('올릴 글'), _`${dated.length}개`, dated.length ? some('dated', dated, 14, item, 'list tight') : empty(_('날짜를 정한 글이 없습니다.'))),
-      (loose.length > 0 || !filtered) && panel(S.ideasManual ? _('대기 글감') : _('날짜 없는 글감'), _`${loose.length}개`, loose.length ? h('ul', {class:'list tight'}, loose.map(item)) : empty(_('없습니다.'))),
+      (loose.length > 0 || !filtered) && panel(S.ideasManual ? S.web ? _('별 없는 글감') : _('대기 글감') : _('날짜 없는 글감'), _`${loose.length}개`, loose.length ? h('ul', {class:'list tight'}, loose.map(item)) : empty(_('없습니다.'))),
       !filtered && S.classics.length > 0 && panel(_('다시 써 볼 옛 글'), _('두 달이 지난 글 중 팔로워를 많이 데려온 글'), h('ul', { class: 'list' }, S.classics.map(p => h('li', {}, h('button', { class: 'link clip', onclick: () => detail(p) }, line(p.text, 90)),
         h('div', { class: 'row' }, h('span', { class: 'muted' }, _`${md(A.dayOf(p.ts))} · 조회 ${n(p.now.views)} · 팔로워 약 ${n(Math.round(p.fans))}`), keep(p.text.split('\n')[0], p.text, '옛 글', _`${md(A.dayOf(p.ts))}에 조회 ${n(p.now.views)}회, 팔로워 약 ${n(Math.round(p.fans))}명. 그대로 올리지 말고 뒷이야기나 다른 장면으로`))))), h('p', { class: 'muted' }, _('그때 못 본 사람이 더 많습니다. 같은 문장 대신 뒷이야기로 다시 쓰는 편이 좋습니다.'))),
       used.length > 0 && panel(_('사용함'), _`${used.length}개`, some('used', used, 10, old, 'list tight')),

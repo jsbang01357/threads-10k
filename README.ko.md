@@ -42,7 +42,7 @@ npm run ideas
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jsbang01357/threads-10k)
 
-앱은 4.5이고 한국어와 영어로 볼 수 있습니다. npm SDK는 3.0.0입니다. 달라진 점은 [업데이트 노트](UPDATES.md)에 있습니다.
+앱은 4.6이고 한국어와 영어로 볼 수 있습니다. npm SDK는 3.0.0입니다. 달라진 점은 [업데이트 노트](UPDATES.md)에 있습니다.
 
 ## 4.0 · 오늘 할 일만 남기기
 
@@ -260,7 +260,7 @@ codex mcp login threads_10k
 | `list_ideas` | 주제별 글감, `next_cursor`로 이어 읽기 |
 | `check_draft` | 초안을 내 옛 글과 견주기 |
 | `update_idea` | 담아 둔 글감 고치기와 상태 바꾸기 |
-| `star_idea` | 대기 중인 글감 찜하기와 풀기 |
+| `star_idea` | 대기 중인 글감에 노란별(찜)이나 초록별(가능성 있음) 달기와 떼기 |
 | `save_idea` | 글감 담기. 쓰레드에 올라가지는 않음 |
 
 ## 기록이 모이는 데 걸리는 시간

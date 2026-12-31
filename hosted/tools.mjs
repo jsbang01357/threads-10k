@@ -129,16 +129,17 @@ const TOOLS = {
   },
   list_ideas: {
     title: '글감 목록', about: '이미 적어 둔 글감과 초안. 새 글감을 내기 전에 겹치지 않는지 본다. 긴 본문은 잘려 …로 끝난다. id를 넣으면 그 글감 하나의 본문을 끝까지 준다. 매운맛은 실수로 올리면 곤란해 따로 떼어 둔 글감이다. 사용자가 매운맛을 말했을 때만 status로 읽고, 추천에 섞지 않는다.',
-    input: { id: { type: 'integer', minimum: 1, description: '이 글감 하나만 본다. 다른 조건은 쓰지 않는다' }, starred: { type: 'boolean', description: 'true면 찜한 글감만' }, status: { type: 'string', enum: ['대기', '사용함', '보류', '매운맛'], default: '대기' }, limit: whole(200, 50), topic: text,
-      cursor: { ...text, description: 'next_cursor 값. status, topic, starred는 같은 값으로 보낸다.' } },
+    input: { id: { type: 'integer', minimum: 1, description: '이 글감 하나만 본다. 다른 조건은 쓰지 않는다' }, starred: { type: 'boolean', description: 'true면 노란별(찜)만' }, star: { type: 'string', enum: ['yellow', 'green', 'none'], description: '노란별(찜), 초록별(가능성 있음), 별 없는 것 가운데 하나만' }, status: { type: 'string', enum: ['대기', '사용함', '보류', '매운맛'], default: '대기' }, limit: whole(200, 50), topic: text,
+      cursor: { ...text, description: 'next_cursor 값. status, topic, starred, star는 같은 값으로 보낸다.' } },
     run: async ({ S }, a) => {
-      const row = (i, body) => ({ id: i.id, 제목: i.title, 본문: body, 소재: i.topic, 올릴날: i.due, 메모: i.reason, 찜: !!S.ideaStars?.[i.id] });
+      const color = i => { const t = S.ideaStars?.[i.id]; return t > 0 ? 'yellow' : t < 0 ? 'green' : 'none'; };
+      const row = (i, body) => ({ id: i.id, 제목: i.title, 본문: body, 소재: i.topic, 올릴날: i.due, 메모: i.reason, 찜: color(i) === 'yellow', 별: { yellow: '노란별', green: '초록별' }[color(i)] ?? null });
       if (a.id != null) {
         const one = S.ideas.find(i => i.id === Number(a.id));
         if (!one) throw new Bad('그런 글감이 없습니다.');
         return { 전체: 1, has_more: false, next_cursor: null, 글감: [{ ...row(one, one.body), 상태: one.status }] };
       }
-      const list = S.ideas.filter(i => i.status === (a.status || '대기') && (!a.topic || i.topic === a.topic) && (a.starred !== true || S.ideaStars?.[i.id]));
+      const list = S.ideas.filter(i => i.status === (a.status || '대기') && (!a.topic || i.topic === a.topic) && (a.starred !== true || color(i) === 'yellow') && (!a.star || color(i) === a.star));
       const index = a.cursor == null ? 0 : list.findIndex(i => String(i.id) === a.cursor) + 1;
       if (a.cursor != null && !index) throw new Bad('글감 목록이 달라졌습니다. 처음부터 다시 읽어 주세요.');
       const page = list.slice(index, index + some(a.limit, 200, 50));
@@ -177,12 +178,14 @@ const TOOLS = {
     },
   },
   star_idea: {
-    title: '글감 찜하기', about: '대기 중인 글감에 별을 달아 목록 위로 모으거나 별을 뗀다. 사용자가 찜해 달라거나 풀어 달라고 한 글감에만 쓴다. 본문은 바뀌지 않고 쓰레드에 올라가지도 않는다.', writes: true,
-    input: { id: { type: 'integer', minimum: 1, description: 'list_ideas가 준 글감 id' }, starred: { type: 'boolean', default: true, description: '찜하면 true, 풀면 false' } }, need: ['id'],
+    title: '글감에 별 달기', about: '대기 중인 글감에 노란별(찜)이나 초록별(가능성 있음)을 달아 목록 위로 모으거나 별을 뗀다. 한 글감에 별은 하나라 새로 달면 앞의 별은 바뀐다. 사용자가 찜하거나 분류해 달라고 한 글감에만 쓴다. 노란별은 사용자가 직접 고른 것이니, 여러 개를 초록별로 분류할 때는 list_ideas로 별을 먼저 보고 노란별은 뺀다. 본문은 바뀌지 않고 쓰레드에 올라가지도 않는다.', writes: true,
+    input: { id: { type: 'integer', minimum: 1, description: 'list_ideas가 준 글감 id. 여러 개면 ids를 쓴다' }, ids: { type: 'array', items: { type: 'integer', minimum: 1 }, minItems: 1, maxItems: 200, description: '한꺼번에 바꿀 글감 id' }, starred: { type: 'boolean', default: true, description: '달면 true, 떼면 false' }, color: { type: 'string', enum: ['yellow', 'green'], default: 'yellow', description: 'yellow는 찜, green은 가능성 있음' } },
     run: async ({ db, now }, a) => {
-      const starred = a.starred ?? true;
-      await act(db, 'idea-star', { id: a.id, starred }, now);
-      return { 결과: starred ? '찜했습니다.' : '찜을 풀었습니다.', id: Number(a.id), 제목: await db.prepare('SELECT title FROM ideas WHERE id=?').bind(Number(a.id)).first('title') };
+      const starred = a.starred ?? true, ids = [...new Set((a.ids ?? [a.id]).map(Number))], said = !starred ? '별을 뗐습니다.' : a.color === 'green' ? '초록별을 달았습니다.' : '찜했습니다.';
+      await act(db, 'idea-star', { ids, starred, color: a.color }, now);
+      if (!a.ids) return { 결과: said, id: ids[0], 제목: await db.prepare('SELECT title FROM ideas WHERE id=?').bind(ids[0]).first('title') };
+      const { results } = await db.prepare("SELECT id FROM ideas WHERE status='대기' AND id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all(), done = new Set(results.map(r => r.id));
+      return { 결과: said, 바꾼수: done.size, 대기가_아니라_건너뛴_id: ids.filter(i => !done.has(i)) };
     },
   },
 };

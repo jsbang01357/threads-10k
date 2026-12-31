@@ -20,7 +20,7 @@ Automatically collects your Threads posts, hourly insights, and full reply histo
 <img src="docs/grass.png" width="520" alt="GitHub README Threads activity graph SVG generated from synthetic data">
 </p>
 
-*Screenshots show the real app with fictional data. The whole app works in English and Korean: it follows your browser language, and you can switch in Settings. Try the [live demo](https://threads.jisong.dev/demo?lang=en) without signing in. App v4.5, npm SDK v3.0.0, see [UPDATES.md](UPDATES.md).*
+*Screenshots show the real app with fictional data. The whole app works in English and Korean: it follows your browser language, and you can switch in Settings. Try the [live demo](https://threads.jisong.dev/demo?lang=en) without signing in. App v4.6, npm SDK v3.0.0, see [UPDATES.md](UPDATES.md).*
 
 ---
 
@@ -185,7 +185,7 @@ Run my weekly Threads review using get_today_plan and get_growth_report. Give me
 | `list_ideas` | Saved drafts filtered by status and topic with cursor pagination |
 | `check_draft` | Pre-publish check: 500-char limit, placeholders, muted words, similarity to past posts |
 | `update_idea` | Edit a saved draft or change its status |
-| `star_idea` | Star or unstar a waiting draft |
+| `star_idea` | Give waiting drafts a yellow (starred) or green (promising) star, or remove it |
 | `save_idea` | Save an approved draft to your queue with optional `reply_ids` provenance (never posts to Threads) |
 
 ---
